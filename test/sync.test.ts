@@ -117,6 +117,16 @@ describe('sync', () => {
         expect(fake.itemReads()).toBe(reads);
         expect(fake.writes).toEqual(['POST Cullture ★3']);
     });
+    it('takes a Siri rating added to another star playlist after a sync, and removes the old one', async () => {
+        S.ratings = { a: { r: 5, t: 1 } };
+        const fake = spotify();
+        await sync();
+        const one = fake.lists.get('p0')!;
+        one.items.push(['a', new Date(Date.now() + 1000).toISOString()]); one.v++;
+        expect(await sync()).toEqual({ pulled: 1, pushed: 0 });
+        expect(rOf('a')).toBe(1);
+        expect(fake.lists.get('p4')!.items).toEqual([]);
+    });
     it('does nothing without all seven playlists', async () => {
         S.ratings = { a: { r: 3, t: 1 } };
         spotify();
