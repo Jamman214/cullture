@@ -42,8 +42,10 @@ It takes the rating as its input.
 
    Spotify replaces the refresh token on each use, so skipping this breaks the shortcut after one run.
 4. **Get Dictionary Value** `access_token` from step 2's result. Call it *Token*.
-5. **Get Contents of URL** `https://api.spotify.com/v1/me/player/currently-playing`, with the header `Authorization` = `Bearer ` + *Token*.
-6. **Get Dictionary Value** `item.uri` from that result. Call it *Song*. If it's empty, nothing is playing: **Stop This Shortcut**.
+5. **Get Contents of URL** `https://api.spotify.com/v1/me/player/currently-playing?market=from_token`, with the header `Authorization` = `Bearer ` + *Token*. Call the result *Playing*.
+6. **Get Dictionary Value** `item.linked_from.uri` from *Playing*. **If** it has any value, **Set Variable** *Song* to it. **Otherwise**, **Get Dictionary Value** `item.uri` from *Playing* and **Set Variable** *Song* to that. If *Song* is still empty, nothing is playing: **Stop This Shortcut**.
+
+   When a song isn't available in your country, Spotify plays another copy of it, often from a different album, with its own ID. `linked_from` is the song you asked for, the one in your playlist. Without it, Siri rates the copy, and the rating never shows in Cullture. `market=from_token` is what makes Spotify include `linked_from`.
 7. **Get Dictionary Value** `playlists` from *Settings*. Then **Get Dictionary Value** with *Shortcut Input* as the key, from that result. Call it *Inbox*.
 
    `playlists` maps each star to its playlist ID, like `{"1": "…", "4": "…"}`, so input 4 picks the ID of **Cullture ★4**. The keys are star numbers, not positions.
