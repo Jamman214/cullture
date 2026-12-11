@@ -7,7 +7,7 @@ Ratings and tags are kept in seven private Spotify playlists, so every browser y
 | **Cullture ★1** to **Cullture ★5** | Songs with that rating |
 | **Cullture: instrumental**, **Cullture: hidden** | Songs with that tag |
 
-Each browser still keeps its own copy in localStorage and works offline; `sync.ts` keeps the copy and the playlists in step. Turn it on with **Sync ratings with Spotify…** in the menu, once per browser. It creates any of the playlists that are missing.
+Each browser still keeps its own copy in localStorage and works offline; `sync.ts` keeps the copy and the playlists in step. Turn it on with **Sync ratings with Spotify…** in the menu on one browser: it creates the playlists. Any browser that finds all seven at start-up syncs by itself.
 
 The playlists are Cullture's store: you can listen to them, but editing them by hand changes your ratings everywhere.
 
