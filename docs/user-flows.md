@@ -8,10 +8,9 @@
 
 ## Rating session
 
-1. **Resume** picks the first song in the current list that hasn't been played, or failing that the first unrated one.
-2. Each song is marked played as soon as it starts, which updates its dot and the progress bar.
-3. Pressing 1–5 or clicking a star rates it, with a short pop animation. With **Go to next song after rating** on, the next song starts 300 ms later.
-4. Closing the page saves ratings immediately, so the next visit resumes where you stopped.
+1. **Resume** picks the first unrated song in the current list.
+2. Pressing 1–5 or clicking a star rates it, with a short pop animation. With **Go to next song after rating** on, the next song starts 300 ms later.
+3. Closing the page saves ratings immediately, so the next visit resumes where you stopped.
 
 ## Group rating
 
@@ -19,7 +18,7 @@
 2. Click a star in the selection bar, or **Clear rating**. Esc or the × deselects everything.
 3. `bulkRate` saves the previous ratings first, so the toast's **Undo** restores them exactly. The selection is then cleared.
 
-Filters combine: search text, played status and rating chips all apply at once, so "Played" plus the "Unrated" chip finds songs you've heard but not rated. Clicking a segment of the progress bar sets the filters for that group.
+Filters combine: search text, rating chips and tag chips all apply at once. Clicking a segment of the progress bar sets the filters for that group.
 
 ## Culling
 

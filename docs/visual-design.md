@@ -21,8 +21,7 @@ Every colour is a CSS variable on `:root` in `styles.css`. Dark values apply aut
 | `--r3` | #D29E1E | #F2C94C | 3 stars, logo star |
 | `--r4` | #5FA445 | #8CCB6E | 4 stars |
 | `--r5` | #16977F | #3CC7A8 | 5 stars |
-| `--heard` | #9A95B0 | #6E6888 | Played but unrated |
-| `--unheard` | #CDD0DC | #3A354F | Not played, empty stars |
+| `--unheard` | #CDD0DC | #3A354F | Unrated, empty stars |
 
 Filled stars all take the colour of the rating, not a fixed gold: the selector `.stars[data-r="N"] .on` colours them. Stars are placed 5 to 1 in the HTML and shown with `row-reverse`, so CSS alone can light up every lower star on hover.
 
@@ -34,7 +33,7 @@ One typeface, Bricolage Grotesque from Google Fonts, with a system sans-serif fa
 
 - Content is centred at up to 1180 px wide.
 - The top bar and filter row stay pinned while the list scrolls; the player bar is fixed to the bottom, with the selection bar floating just above it when songs are selected.
-- Song rows are a nine-column grid: checkbox, number, cover, title and artist, album, played dot, length, stars, play button.
+- Song rows are an eight-column grid: checkbox, number, cover, title and artist, album, length, stars, play button.
 - Shapes are rounded: pill buttons and chips, 10 px rows, 14–16 px cards and dialogs.
 - Safe-area padding keeps content clear of phone notches and home bars.
 

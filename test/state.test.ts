@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KEY } from '../src/config';
-import { S, hasTag, markPlayed, playedOf, rOf, reloadRatings, setRating, setTag, setTracks } from '../src/state';
+import { S, hasTag, rOf, reloadRatings, setRating, setTag, setTracks } from '../src/state';
 import { reset, track } from './helpers';
 
 beforeEach(() => reset());
@@ -24,34 +24,23 @@ describe('ratings', () => {
         setRating(['a'], null);
         expect(S.ratings.a).toBeUndefined();
     });
-    it('clearing a rating keeps the play history', () => {
-        markPlayed('a');
-        setRating(['a'], 3);
-        setRating(['a'], null);
-        expect(rOf('a')).toBe(0);
-        expect(playedOf('a')).toBe(true);
-    });
     it('clearing a rating keeps tags', () => {
         setTag(['a'], 'inst', true);
         setRating(['a'], 5);
         setRating(['a'], null);
         expect(hasTag('a', 'inst')).toBe(true);
     });
-    it('treats unknown songs as unrated and unplayed', () => {
+    it('treats unknown songs as unrated', () => {
         expect(rOf('nope')).toBe(0);
         expect(rOf(null)).toBe(0);
-        expect(playedOf('nope')).toBe(false);
     });
 });
 
-describe('play history', () => {
-    it('reports a first play once, so the summary only updates when it changes', () => {
-        expect(markPlayed('a')).toBe(true);
-        expect(markPlayed('a')).toBe(false);
-    });
-    it('counts a rated song as played, even if it never played', () => {
-        setRating(['a'], 1);
-        expect(playedOf('a')).toBe(true);
+describe('play history from older versions', () => {
+    it('is dropped when ratings are loaded, along with entries left empty', () => {
+        localStorage.setItem(KEY.ratings, JSON.stringify({ a: { r: 3, t: 1, p: 5 }, b: { p: 5 }, c: { p: 5, hid: true } }));
+        reloadRatings();
+        expect(S.ratings).toEqual({ a: { r: 3, t: 1 }, c: { hid: true } });
     });
 });
 

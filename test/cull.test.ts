@@ -4,7 +4,7 @@ vi.mock('../src/api', async importOriginal => ({ ...(await importOriginal<typeof
 import { api } from '../src/api';
 import { KEY } from '../src/config';
 import { importRatings, removeTracks, saveKeepers } from '../src/cull';
-import { S, hasTag, playedOf, rOf, setRating } from '../src/state';
+import { S, hasTag, rOf, setRating } from '../src/state';
 import { playlist, reset, track } from './helpers';
 
 /** A stand-in for a chosen file. jsdom's File can't be read with .text(), and that's all importRatings uses. */
@@ -16,10 +16,11 @@ const file = (data: unknown) => {
 beforeEach(() => { reset(); S.source = null; });
 
 describe('importRatings', () => {
-    it('brings in ratings, plays and tags from an export', async () => {
-        await importRatings(file({ app: 'cullture', ratings: { a: { r: 4, t: 10, p: 5, inst: true } } }));
+    it('brings in ratings and tags from an export, but not play history', async () => {
+        await importRatings(file({ app: 'cullture', ratings: { a: { r: 4, t: 10, p: 5, inst: true }, b: { p: 5 } } }));
         expect(rOf('a')).toBe(4);
-        expect(playedOf('a')).toBe(true);
+        expect(S.ratings.a).toEqual({ r: 4, t: 10, inst: true });
+        expect(S.ratings.b).toBeUndefined();
         expect(hasTag('a', 'inst')).toBe(true);
     });
     it('keeps the more recent rating when both have one', async () => {

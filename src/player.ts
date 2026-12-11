@@ -1,6 +1,6 @@
 /**
  * Playback: runs the state machine in playback.ts, carries out the effects it asks for
- * (Spotify requests, marking songs played...), and draws the player bar from its state.
+ * (Spotify requests, toasts...), and draws the player bar from its state.
  *
  * Nothing here changes playback state directly. Buttons, keys, Spotify reports and a
  * timer all send events to `dispatch`, which asks the machine for the new state.
@@ -11,7 +11,7 @@ import { primeBeeper, setBeeping } from './beeper';
 import { SDK_URL } from './config';
 import { renderSummary, resumeTarget, rowEl, updateRow } from './list';
 import { type Context, type Effect, type Playback, type PlaybackEvent, position, transition } from './playback';
-import { S, hasTag, markPlayed, rOf, setRating, setTag } from './state';
+import { S, hasTag, rOf, setRating, setTag } from './state';
 import { type TagKey, tagDef, tagsHtml } from './tags';
 import { toast } from './toast';
 import type { PlayerSnapshot, SpotifyDevice, SpotifyPlaybackState, SpotifyTrack } from './types';
@@ -130,7 +130,6 @@ function run(fx: Effect): void {
         case 'pause': void control(() => S.sdk!.pause(), '/me/player/pause'); break;
         case 'resume': void control(() => S.sdk!.resume(), '/me/player/play', {}, 'Couldn\'t resume playback'); break;
         case 'seek': void control(() => S.sdk!.seek(Math.round(fx.ms)), '/me/player/seek', { position_ms: Math.round(fx.ms) }); break;
-        case 'played': if (markPlayed(fx.id)) renderSummary(); break;
         case 'toast': toast(fx.text); break;
         case 'later': setTimeout(() => dispatch(fx.event), fx.ms); break;
     }

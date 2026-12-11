@@ -13,7 +13,6 @@
     --r3: #D29E1E;
     --r4: #5FA445;
     --r5: #16977F;
-    --heard: #9A95B0;
     --unheard: #CDD0DC;
     --font: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     color-scheme: light;
@@ -37,7 +36,6 @@
         --r3: #F2C94C;
         --r4: #8CCB6E;
         --r5: #3CC7A8;
-        --heard: #6E6888;
         --unheard: #3A354F;
         color-scheme: dark;
     }
@@ -612,7 +610,7 @@ select.input {
 .thead,
 .row {
     display: grid;
-    grid-template-columns: 28px 40px 42px minmax(0, 2fr) minmax(0, 1.3fr) 20px 46px 132px 34px;
+    grid-template-columns: 28px 40px 42px minmax(0, 2fr) minmax(0, 1.3fr) 46px 132px 34px;
     align-items: center;
     gap: 10px;
     padding: 6px 8px
@@ -688,18 +686,6 @@ select.input {
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 14px
-}
-
-.pl {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    border: 1.5px solid var(--heard);
-    justify-self: center
-}
-
-.pl.on {
-    background: var(--heard)
 }
 
 input[type=checkbox] {
@@ -1140,11 +1126,9 @@ dialog .row-actions {
 
     .thead .n,
     .thead .al,
-    .thead .pl-h,
     .thead .du,
     .row .n,
     .row .al,
-    .row .pl,
     .row .du {
         display: none
     }

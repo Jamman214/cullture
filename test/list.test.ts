@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clickSelect, computeView, renderList, reshuffle, resumeTarget, rowEl, showMore, toggleSel } from '../src/list';
-import { S, markPlayed, setRating, setTag } from '../src/state';
+import { S, setRating, setTag } from '../src/state';
 import { reset, track } from './helpers';
 import { $ } from '../src/util';
 
@@ -19,14 +19,6 @@ describe('filtering', () => {
     it('shows everything in playlist order by default', () => {
         computeView();
         expect(ids()).toEqual(['a', 'b', 'c', 'd']);
-    });
-    it('filters by played status', () => {
-        markPlayed('a');
-        setRating(['c'], 3); // rated counts as played
-        S.filter.status = 'unplayed'; computeView();
-        expect(ids()).toEqual(['b', 'd']);
-        S.filter.status = 'played'; computeView();
-        expect(ids()).toEqual(['a', 'c']);
     });
     it('filters by rating, with "none" for unrated, and combines chips', () => {
         setRating(['a'], 1); setRating(['b'], 5);
@@ -96,14 +88,8 @@ describe('sorting', () => {
 });
 
 describe('resumeTarget', () => {
-    it('picks the first song not yet played', () => {
-        markPlayed('a'); markPlayed('b');
-        computeView();
-        expect(resumeTarget()?.id).toBe('c');
-    });
-    it('falls back to the first unrated song once everything has played', () => {
-        for (const id of ['a', 'b', 'c', 'd']) markPlayed(id);
-        setRating(['a'], 3);
+    it('picks the first unrated song', () => {
+        setRating(['a', 'c'], 3);
         computeView();
         expect(resumeTarget()?.id).toBe('b');
     });

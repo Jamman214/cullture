@@ -1,6 +1,6 @@
 /** The song list: filtering, sorting, rendering, selection and the progress summary. */
 import { KEY } from './config';
-import { S, hasTag, playedOf, rOf } from './state';
+import { S, hasTag, rOf } from './state';
 import { TAGS, tagFilterTitle, type TagKey, tagsHtml } from './tags';
 import type { SortKey, Track } from './types';
 import { $, LS, PLAY_SVG, esc, fmt, plural, starsHtml } from './util';
@@ -18,13 +18,10 @@ function shuffleKey(id: string): number {
 }
 
 export function computeView(): void {
-    const { q, status, ratings, sort } = S.filter;
+    const { q, ratings, sort } = S.filter;
     const qq = q.trim().toLowerCase();
     const v = S.tracks.filter(t => {
         const r = rOf(t.id);
-        const played = playedOf(t.id);
-        if (status === 'unplayed' && played) return false;
-        if (status === 'played' && !played) return false;
         if (ratings.size && !ratings.has(r ? String(r) : 'none')) return false;
         for (const [tag, f] of S.filter.tags) {
             if (f === 'only' && !hasTag(t.id, tag)) return false;
@@ -51,7 +48,6 @@ export function computeView(): void {
 
 export function rowHtml(t: Track): string {
     const r = rOf(t.id);
-    const played = playedOf(t.id);
     const sel = S.sel.has(t.id);
     return `<div class="row${sel ? ' sel' : ''}${S.pb.cur === t.id ? ' cur' : ''}" data-id="${t.id}">
 <input type="checkbox" class="ck" ${sel ? 'checked' : ''} aria-label="Select ${esc(t.name)}">
@@ -59,7 +55,6 @@ export function rowHtml(t: Track): string {
 <img loading="lazy" src="${esc(t.img)}" alt="">
 <div class="ti"><span class="nm-line"><span class="nm">${esc(t.name)}</span>${tagsHtml(k => hasTag(t.id, k))}</span><span class="ar">${esc(t.artists)}</span></div>
 <span class="al">${esc(t.album)}</span>
-<span class="pl${played ? ' on' : ''}" title="${played ? 'Played' : 'Not played yet'}"></span>
 <span class="du">${fmt(t.dur)}</span>
 <div class="stars" data-r="${r}">${starsHtml(r)}</div>
 <button class="pbtn" aria-label="Play ${esc(t.name)}">${PLAY_SVG}</button></div>`;
@@ -118,7 +113,6 @@ export function syncSelDom(): void {
 
 export function clearFilters(): void {
     S.filter.q = '';
-    S.filter.status = 'all';
     S.filter.ratings.clear();
     S.filter.tags.clear();
     $<HTMLInputElement>('#q').value = '';
@@ -131,26 +125,23 @@ export const CATS = [
     { k: '3', label: '3 stars', c: 'var(--r3)' },
     { k: '2', label: '2 stars', c: 'var(--r2)' },
     { k: '1', label: '1 star', c: 'var(--r1)' },
-    { k: 'heard', label: 'Played, not rated', c: 'var(--heard)' },
-    { k: 'none', label: 'Not played', c: 'var(--unheard)' }
+    { k: 'none', label: 'Unrated', c: 'var(--unheard)' }
 ] as const;
 type CatKey = (typeof CATS)[number]['k'];
 
 function counts(): Record<CatKey, number> {
-    const c: Record<CatKey, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, heard: 0, none: 0 };
+    const c: Record<CatKey, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, none: 0 };
     for (const t of S.tracks) {
         const r = rOf(t.id);
-        if (r) c[String(r) as CatKey]++;
-        else if (playedOf(t.id)) c.heard++;
-        else c.none++;
+        c[r ? (String(r) as CatKey) : 'none']++;
     }
     return c;
 }
 
-/** First song not played yet in the current view, else the first unrated one. */
+/** First unrated song in the current view. */
 export function resumeTarget(): Track | undefined {
     const v = S.view.length ? S.view : S.tracks;
-    return v.find(t => !playedOf(t.id)) || v.find(t => !rOf(t.id));
+    return v.find(t => !rOf(t.id));
 }
 
 export function renderSummary(): void {
@@ -162,7 +153,7 @@ export function renderSummary(): void {
         .filter(([, n]) => n).map(([label, n]) => `${n} ${label}`);
     // The detail after the first sentence is hidden on narrow screens.
     $('#sumLine').innerHTML = total
-        ? `${rated} of ${plural(total, 'song')} rated.<span class="sum-more"> ${c.heard} played but not rated, ${c.none} not played yet.${tagged.length ? ` ${tagged.join(', ')}.` : ''}</span>`
+        ? `${rated} of ${plural(total, 'song')} rated.${tagged.length ? `<span class="sum-more"> ${tagged.join(', ')}.</span>` : ''}`
         : '';
     $('#bar').innerHTML = total
         ? CATS.filter(k => c[k.k]).map(k =>
@@ -173,7 +164,7 @@ export function renderSummary(): void {
     const target = resumeTarget();
     const rb = $<HTMLButtonElement>('#resumeBtn');
     rb.disabled = !target;
-    rb.textContent = !target ? 'Everything played' : c.none === total ? 'Start rating' : `Resume at #${target.idx + 1}`;
+    rb.textContent = !target ? 'Everything rated' : c.none === total ? 'Start rating' : `Resume at #${target.idx + 1}`;
     LS.set(KEY.progress(S.source.id), { total, rated });
 }
 
@@ -183,8 +174,6 @@ const CHIPS: [string, string, string][] = [
 ];
 
 export function renderFilters(): void {
-    $('#status').querySelectorAll<HTMLButtonElement>('button').forEach(b =>
-        b.setAttribute('aria-pressed', String(b.dataset.s === S.filter.status)));
     $('#chips').innerHTML = CHIPS.map(([k, l, c]) =>
         `<button class="chip" data-r="${k}" style="--c:${c}" aria-pressed="${S.filter.ratings.has(k)}"><i></i>${l}</button>`).join('')
         + TAGS.map(t => {

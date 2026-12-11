@@ -11,7 +11,7 @@ Each module owns one concern. Spotify network code sits in three files, and only
 | `src/types.ts` | App types and the Spotify response shapes the app reads | `Track`, `Source`, `RatingEntry`, `Paging` |
 | `src/util.ts` | DOM lookup, localStorage wrapper, formatting, icons, star HTML | `$`, `LS`, `esc`, `fmt`, `starsHtml` |
 | `src/toast.ts` | Notification bar with optional Undo or link | `toast` |
-| `src/state.ts` | The single app state object, ratings and play history | `S`, `setRating`, `markPlayed`, `setTracks` |
+| `src/state.ts` | The single app state object, ratings and tags | `S`, `setRating`, `setTag`, `setTracks` |
 | `src/auth.ts` | PKCE sign-in, token storage and refresh | `login`, `handleRedirect`, `getToken` |
 | `src/api.ts` | Web API client: retries, refresh on 401, waits on 429 | `api`, `SpotifyError` |
 | `src/spotify.ts` | Reading playlists and songs, removing songs, creating playlists, devices | `getSources`, `getTracks`, `removeFromSource` |
@@ -81,4 +81,4 @@ flowchart TD
 
 `playback.ts` imports nothing at all: it's pure logic that `player.ts` runs. `stats.ts` is pure the same way (it reads only `tags.ts`), and `dashboard.ts` draws what it returns.
 
-To keep it this way, lower modules report back rather than reach up. For example, `markPlayed` in `state.ts` returns whether a song is newly played, and the caller decides what to redraw.
+To keep it this way, lower modules report back rather than reach up. For example, `transition` in `playback.ts` returns effects for `player.ts` to carry out rather than touching the page itself.

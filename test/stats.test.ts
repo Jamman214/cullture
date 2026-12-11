@@ -15,7 +15,7 @@ describe('computeStats', () => {
     );
     const ratings: Ratings = {
         a: { r: 5, t: 1, inst: true }, b: { r: 4, t: 2 }, c: { r: 2 }, d: { r: 3, hid: true },
-        u: { p: 1, inst: true }, // played, not rated
+        u: { inst: true }, // tagged, not rated
         x: { r: 1 } // rated, but no details saved anywhere
     };
     const s = computeStats([...songs.keys(), ...Object.keys(ratings)], songs, ratings);

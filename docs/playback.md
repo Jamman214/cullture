@@ -28,7 +28,7 @@ Songs play either in the browser tab or on another Spotify device. Playback is r
 
 **Events** are what can happen: `play`, `toggle`, `next`, `prev`, `seek`, `spotify` (a report from Spotify), `tick` (four times a second), `rated`, `prefsChanged` and `failed`.
 
-**Effects** are what the machine asks for: `play`, `pause`, `resume` and `seek` (sent to Spotify), `played` (mark a song played), `toast`, and `later` (send an event after a delay, used for the short pause before auto-advancing).
+**Effects** are what the machine asks for: `play`, `pause`, `resume` and `seek` (sent to Spotify), `toast`, and `later` (send an event after a delay, used for the short pause before auto-advancing).
 
 **Context** is what the machine needs to know about the rest of the app, passed in fresh each time: the time, the **Wait for a rating** preference, whether a song is rated, song lengths, and which song comes next or before.
 
@@ -56,7 +56,7 @@ Everything else in the app calls actions that send events: `playSong`, `togglePl
 
 Both routes turn Spotify's reports into the same `spotify` event, after matching the song to the open list: first by the song Spotify was asked for, when it has swapped in a regional copy, then by ID, then by URI (see relinking in [spotify-integration.md](spotify-integration.md)).
 
-A song that isn't in the open list (for example one started in the Spotify app) is reported with `other`. The player bar shows its title, artists and artwork with a moving seek bar, and play, pause and seek work, but the state has no `cur`, so the stars are hidden and it's never waited on, marked played, highlighted in the list or followed in Spotify's queue. Next goes to Resume. Reports about it are still ignored while a requested song is starting (`expect`).
+A song that isn't in the open list (for example one started in the Spotify app) is reported with `other`. The player bar shows its title, artists and artwork with a moving seek bar, and play, pause and seek work, but the state has no `cur`, so the stars are hidden and it's never waited on, highlighted in the list or followed in Spotify's queue. Next goes to Resume. Reports about it are still ignored while a requested song is starting (`expect`).
 
 For other devices, a check that finds nothing playing on the chosen device, either nothing at all or something on another device, counts as paused (or, if a song from outside the list was showing, as nothing playing). If a song you asked for hasn't started within four seconds, the machine shows a notification saying nothing started on that device.
 

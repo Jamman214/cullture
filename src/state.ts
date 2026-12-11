@@ -31,8 +31,8 @@ export interface AppState {
 export const S: AppState = {
     me: null, sources: [], source: null, tracks: [], byId: new Map(), view: [],
     sel: new Set(), anchor: null, queue: null,
-    filter: { q: '', status: 'all', ratings: new Set(), sort: 'order', rev: false, tags: new Map() },
-    ratings: LS.get<Ratings>(KEY.ratings, {}),
+    filter: { q: '', ratings: new Set(), sort: 'order', rev: false, tags: new Map() },
+    ratings: loadRatings(),
     opts: { skipRated: true, autoAdvance: true, waitForRating: false, ...LS.get<Partial<Opts>>(KEY.opts, {}) },
     pb: initialPlayback,
     sdk: null, deviceId: null, pollTimer: null, spotifyQueued: null
@@ -50,15 +50,24 @@ export function flushRatings(): void {
     LS.set(KEY.ratings, S.ratings, storageError);
 }
 /** Another tab saved ratings: take its copy. A pending save here would only write that copy back, so it's dropped. */
+/** Saved ratings, without the play history older versions kept (`p`), which the app no longer uses. */
+function loadRatings(): Ratings {
+    const all = LS.get<Ratings>(KEY.ratings, {});
+    for (const [id, e] of Object.entries(all)) {
+        delete (e as { p?: number }).p;
+        if (isEmpty(e)) delete all[id];
+    }
+    return all;
+}
+
 export function reloadRatings(): void {
     // shortcut: a change made here in the 250 ms before the other tab saved is lost, merge per song if that bites
     clearTimeout(saveTimer);
-    S.ratings = LS.get<Ratings>(KEY.ratings, {});
+    S.ratings = loadRatings();
 }
 export function saveOpts(): void { LS.set(KEY.opts, S.opts); }
 
 export const rOf = (id: string | null | undefined): number => (id && S.ratings[id]?.r) || 0;
-export const playedOf = (id: string): boolean => !!(S.ratings[id]?.p || S.ratings[id]?.r);
 
 /** `t` is when it was rated; undo passes the original time back. */
 export function setRating(ids: string[], r: number | null, t = Date.now()): void {
@@ -70,8 +79,8 @@ export function setRating(ids: string[], r: number | null, t = Date.now()): void
     saveRatings();
 }
 
-/** An entry with nothing left in it: no rating, no play, no tags. */
-const isEmpty = (e: RatingEntry) => !e.r && !e.p && !TAGS.some(t => e[t.key]);
+/** An entry with nothing left in it: no rating, no tags. A function declaration, so loadRatings can use it while S is set up. */
+function isEmpty(e: RatingEntry): boolean { return !e.r && !TAGS.some(t => e[t.key]); }
 
 export const hasTag = (id: string | null | undefined, tag: TagKey): boolean => !!(id && S.ratings[id]?.[tag]);
 
@@ -82,15 +91,6 @@ export function setTag(ids: string[], tag: TagKey, on: boolean): void {
         if (isEmpty(e)) delete S.ratings[id];
     }
     saveRatings();
-}
-
-/** Records the first play of a song. Returns true if this is a new play (so the UI should refresh). */
-export function markPlayed(id: string): boolean {
-    const e = S.ratings[id] || (S.ratings[id] = {});
-    if (e.p) return false;
-    e.p = Date.now();
-    saveRatings();
-    return true;
 }
 
 export function setTracks(tracks: Track[]): void {

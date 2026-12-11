@@ -13,7 +13,7 @@ import { nextTagFilter, TAGS, type TagKey, tagDef } from './tags';
 import { importInbox, setupSiri, showShortcutSettings } from './siri';
 import { getMe, getSources } from './spotify';
 import { toast } from './toast';
-import type { SortKey, StatusFilter } from './types';
+import type { SortKey } from './types';
 import { $, LS, esc, plural, starsHtml } from './util';
 import { downloadSource, openSource, renderPicker, show, showSetup } from './views';
 
@@ -142,12 +142,6 @@ function bindFilters(): void {
         const v = (e.target as HTMLInputElement).value;
         qTimer = window.setTimeout(() => { S.filter.q = v; renderList(); }, 150);
     };
-    $('#status').onclick = e => {
-        const b = closest(e, 'button');
-        if (!b?.dataset.s) return;
-        S.filter.status = b.dataset.s as StatusFilter;
-        renderList();
-    };
     $('#chips').onclick = e => {
         const chip = closest(e, '.chip');
         const tag = chip?.dataset.tag as TagKey | undefined;
@@ -176,10 +170,7 @@ function bindFilters(): void {
         const k = closest(e, 'button')?.dataset.k;
         if (!k) return;
         S.filter.ratings.clear();
-        S.filter.status = 'all';
-        if (k === 'heard') { S.filter.ratings.add('none'); S.filter.status = 'played'; }
-        else if (k === 'none') S.filter.status = 'unplayed';
-        else S.filter.ratings.add(k);
+        S.filter.ratings.add(k);
         renderList();
     };
     $('#resumeBtn').onclick = () => {

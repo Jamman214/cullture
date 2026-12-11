@@ -3,7 +3,7 @@
  *
  * All playback state is one `Playback` value, and the only way to change it is
  * `transition(state, event, context)`. That returns the new state plus a list of
- * effects (Spotify requests, marking a song played, a toast...) for player.ts to
+ * effects (Spotify requests, a toast...) for player.ts to
  * carry out. This file never touches the page, the network or the clock, so every
  * rule about playback lives here and can be read, and tested, on its own.
  *
@@ -73,8 +73,6 @@ export type Effect =
     | { kind: 'pause' }
     | { kind: 'resume' }
     | { kind: 'seek'; ms: number }
-    /** Record the song as played. */
-    | { kind: 'played'; id: string }
     | { kind: 'toast'; text: string }
     /** Send `event` after `ms`. */
     | { kind: 'later'; ms: number; event: PlaybackEvent };
@@ -177,7 +175,7 @@ function start(id: string, at: number, c: Context): Result {
     const alone = c.waitForRating;
     return [
         { mode: 'playing', cur: id, pos: at, at: c.now, dur: c.duration(id), alone, expect: { id, until: c.now + EXPECT_MS } },
-        [{ kind: 'play', id, alone, position: at }, { kind: 'played', id }]
+        [{ kind: 'play', id, alone, position: at }]
     ];
 }
 
@@ -238,7 +236,7 @@ function report(s: Playback, e: Extract<PlaybackEvent, { type: 'spotify' }>, c: 
     if ((s.mode === 'waiting' || s.mode === 'ended') && (sameSong || e.paused)) return [s2, []];
 
     const toastDidntStart = didntStart ? [{ kind: 'toast', text: DIDNT_START } as Effect] : [];
-    // Shown with no `cur`: nothing to rate, wait on, mark played or queue after.
+    // Shown with no `cur`: nothing to rate, wait on or queue after.
     if (e.other) return [{ mode: e.paused ? 'paused' : 'playing', cur: null, pos: e.pos, at: c.now, dur: e.dur, alone: false, expect }, toastDidntStart];
     const cur = e.id ?? s.cur;
     // Nothing is playing on the device any more: stop showing the outside song.
@@ -251,9 +249,6 @@ function report(s: Playback, e: Extract<PlaybackEvent, { type: 'spotify' }>, c: 
             alone: changed ? false : s.alone, // Spotify moved on by itself, so this song wasn't queued alone
             expect
         },
-        [
-            ...(changed ? [{ kind: 'played', id: cur } as Effect] : []),
-            ...toastDidntStart
-        ]
+        toastDidntStart
     ];
 }

@@ -67,7 +67,6 @@ export function openCull(): void {
 export function reviewCull(): void {
     const max = Number(sel('#cullMax').value);
     S.filter.ratings = new Set(Array.from({ length: max }, (_, i) => String(i + 1)));
-    S.filter.status = 'all';
     S.filter.q = '';
     S.filter.sort = 'rating';
     S.filter.rev = true;
@@ -162,7 +161,6 @@ export async function importRatings(file: File): Promise<void> {
             const cur = S.ratings[id] || {};
             const merged = { ...cur };
             if (Number.isInteger(e.r) && e.r! >= 1 && e.r! <= 5 && (!cur.r || (e.t || 0) > (cur.t || 0))) { merged.r = e.r; merged.t = e.t; }
-            if (e.p && !cur.p) merged.p = e.p;
             for (const t of TAGS) if (e[t.key]) merged[t.key] = true;
             if (!S.ratings[id] && !Object.keys(merged).length) continue;
             S.ratings[id] = merged;

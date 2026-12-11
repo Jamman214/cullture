@@ -38,7 +38,6 @@ describe('play', () => {
         const [s, fx] = transition(initialPlayback, { type: 'play', id: 'b' }, ctx());
         expect(s).toMatchObject({ mode: 'playing', cur: 'b', pos: 0, dur: 200_000, alone: false });
         expect(fx).toContainEqual({ kind: 'play', id: 'b', alone: false, position: 0 });
-        expect(fx).toContainEqual({ kind: 'played', id: 'b' });
     });
     it('gives Spotify the song alone when waiting for ratings, so it cannot move on by itself', () => {
         const [s, fx] = transition(initialPlayback, { type: 'play', id: 'b' }, ctx({ waitForRating: true }));
@@ -251,10 +250,10 @@ describe('reports from Spotify', () => {
         expect(s.mode).toBe('paused');
         expect(toast(fx)).toMatch(/Nothing started playing/);
     });
-    it('follows Spotify moving on to the next song, and marks it played', () => {
+    it('follows Spotify moving on to the next song', () => {
         const [s, fx] = transition(playing({ alone: true }), report('b'), ctx());
         expect(s).toMatchObject({ cur: 'b', alone: false });
-        expect(fx).toEqual([{ kind: 'played', id: 'b' }]);
+        expect(fx).toEqual([]);
     });
     it('follows pausing and the position', () => {
         expect(transition(playing(), report('a', true, 42_000), ctx())[0]).toMatchObject({ mode: 'paused', pos: 42_000 });
@@ -273,7 +272,7 @@ describe('reports from Spotify', () => {
 
     describe('a song from outside the open list', () => {
         const other = (paused = false, pos = 5_000) => ({ ...report(null, paused, pos), other: true });
-        it('shows as playing, with no current song and nothing marked played', () => {
+        it('shows as playing, with no current song', () => {
             const [s, fx] = transition(playing({ alone: true }), other(false, 7_000), ctx());
             expect(s).toMatchObject({ mode: 'playing', cur: null, pos: 7_000, dur: 200_000, alone: false });
             expect(fx).toEqual([]);

@@ -33,23 +33,20 @@ export interface Source {
     snapshot?: string | null;
 }
 
-/** What the app remembers about one song: rating (1–5), when it was rated, when it was first played. */
+/** What the app remembers about one song: rating (1–5) and when it was rated. */
 export interface RatingEntry {
     r?: number;
     t?: number;
-    p?: number;
     /** Tags (see tags.ts). */
     inst?: boolean;
     hid?: boolean;
 }
 export type Ratings = Record<string, RatingEntry>;
 
-export type StatusFilter = 'all' | 'unplayed' | 'played';
 export type SortKey = 'order' | 'added' | 'title' | 'artist' | 'rating' | 'rated' | 'dur' | 'shuffle';
 
 export interface Filter {
     q: string;
-    status: StatusFilter;
     /** '1'–'5' or 'none' for unrated. */
     ratings: Set<string>;
     sort: SortKey;

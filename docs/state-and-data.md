@@ -7,14 +7,14 @@ All runtime state lives in one object, `S`, exported from `state.ts`. Modules re
 | Account | `me`, `sources`, `source` | Signed-in user, the playlist list, the open playlist |
 | Songs | `tracks`, `byId`, `view` | All loaded songs, a lookup by ID, the filtered and sorted list on screen |
 | Selection | `sel`, `anchor`, `queue` | Ticked song IDs, the last clicked row for shift-select, an optional play-selected order |
-| Filters | `filter.q`, `filter.status`, `filter.ratings`, `filter.tags`, `filter.sort` | Search text, played status, rating chips, tag chips, sort order |
+| Filters | `filter.q`, `filter.ratings`, `filter.tags`, `filter.sort` | Search text, rating chips, tag chips, sort order |
 | Ratings | `ratings`, `opts` | Saved ratings and play history; the three preferences |
 | Playback | `pb` | The playback state: mode, current song, position and length. It only changes through `dispatch` in `player.ts`; see [playback.md](playback.md) |
 | Devices | `sdk`, `sdkDevice`, `deviceId`, `deviceName`, `pollTimer` | Browser player, chosen device, polling timer for remote devices |
 
 A `Track` is trimmed from Spotify's song object to `id`, `uri`, `name`, `artists`, `album`, two image URLs, `dur`, `added` and `idx` (its position in the playlist), plus `year` (the album's release year), `artistList` (the artist names one by one, since `artists` joins them with ", " and names can contain commas) and `artistIds` (their Spotify IDs, in the same order; `''` where Spotify gave none). Songs saved before those three were added lack them, so code using them must cope; reloading a playlist from Spotify adds them. Local files, podcast episodes and duplicate songs are skipped when loading.
 
-Each rating entry is `{ r, t, p, inst, hid }`: the rating from 1 to 5, when it was rated, when the song was first played (both in milliseconds), and its tags. An entry is deleted once it has no rating, no play and no tags. A song counts as played if it has either.
+Each rating entry is `{ r, t, inst, hid }`: the rating from 1 to 5, when it was rated (in milliseconds), and its tags. An entry is deleted once it has no rating and no tags. Older versions also stored when a song was first played (`p`); it's dropped when ratings are loaded or imported.
 
 ## Saved data in localStorage
 
