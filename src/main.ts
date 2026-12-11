@@ -10,6 +10,7 @@ import {
 } from './player';
 import { S, flushRatings, hasTag, rOf, reloadRatings, saveOpts, setRating, setTag } from './state';
 import { nextTagFilter, TAGS, type TagKey, tagDef } from './tags';
+import { importInbox, setupSiri, showShortcutSettings } from './siri';
 import { getMe, getSources } from './spotify';
 import { toast } from './toast';
 import type { SortKey, StatusFilter } from './types';
@@ -121,6 +122,7 @@ function bindMenu(): void {
                 break;
             case 'export': exportRatings(); break;
             case 'import': $('#importFile').click(); break;
+            case 'siri': void setupSiri(); break;
             case 'signout': signOut(); S.sdk?.disconnect(); location.reload(); break;
             case 'clientid': signOut(); showSetup(); break;
         }
@@ -341,7 +343,8 @@ async function init(): Promise<void> {
         if (!$('#stats').hidden) void renderStats();
     });
 
-    try { await handleRedirect(); } catch (e) { toast(messageOf(e)); }
+    let siriToken: string | null = null;
+    try { siriToken = await handleRedirect(); } catch (e) { toast(messageOf(e)); }
     if (!getClientId() || !hasToken()) return showSetup();
 
     try {
@@ -352,6 +355,12 @@ async function init(): Promise<void> {
         $('#srcGrid').innerHTML = `<div class="empty">${esc(messageOf(e))}</div>`;
         return;
     }
+    // Before opening a playlist, so its list shows the ratings made with Siri.
+    try {
+        const n = await importInbox();
+        if (n) toast(`Saved ${plural(n, 'rating')} made with Siri.`);
+    } catch (e) { toast('Couldn\'t read your Siri ratings: ' + messageOf(e)); }
+    if (siriToken) void showShortcutSettings(siriToken);
 
     // Test mode has no browser player, so it plays on the simulated speaker the way phones use the Spotify app.
     if (MOCK) $('#mockBadge').hidden = false;

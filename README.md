@@ -25,5 +25,6 @@ The stack is plain TypeScript and CSS, with no UI framework, bundled by Vite. Th
 | [dashboard.md](docs/dashboard.md) | The stats screen: what it shows and where its data comes from |
 | [user-flows.md](docs/user-flows.md) | Start-up, rating, group rating, culling, keepers, backup |
 | [visual-design.md](docs/visual-design.md) | Colour tokens, typography, layout, small screens, accessibility |
+| [siri.md](docs/siri.md) | Rating by voice with a Siri shortcut, and how to build it |
 | [keyboard-shortcuts.md](docs/keyboard-shortcuts.md) | Every shortcut and when they apply |
 | [limits-and-changes.md](docs/limits-and-changes.md) | Known limits and where to make common changes |

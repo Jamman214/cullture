@@ -8,6 +8,8 @@ Cullture uses three Spotify services: the Accounts service for sign-in, the Web 
 2. Spotify redirects back with a code. `handleRedirect` checks the state value matches, swaps the code and verifier for tokens, and clears the address bar.
 3. `getToken` returns the stored access token, refreshing it 60 seconds before it expires. Refreshes are shared, so several requests at once only refresh once. A failed refresh deletes the token and throws `SignedOutError`, which sends you back to the setup screen.
 
+**Set up Siri rating** runs the same flow a second time, with `siri-` at the start of the state value and only the `user-read-playback-state` and `playlist-modify-private` scopes. `handleRedirect` returns that sign-in's refresh token for the shortcut instead of saving it (see [siri.md](siri.md)).
+
 The scopes requested are listed in `config.ts`: reading and changing your library and playlists, playback control, `streaming` for the browser player, and your profile.
 
 ## API client (api.ts)

@@ -34,6 +34,10 @@ Removal is disabled for playlists you can't edit.
 
 The second half of the Cull dialog saves songs rated at or above 3, 4 or 5 stars to a new private playlist with the name you give. It's added to the picker, and the toast links to it in Spotify. If the playlist was created but adding songs stopped part-way, it's still added to the picker, and the toast says how many of the songs got in and why it stopped; nothing is retried.
 
+## Siri rating
+
+Siri shortcuts add the playing song to one of five inbox playlists, **Cullture ★1** to **★5**. At start-up, after loading playlists and before reopening the last one, `importInbox` saves those ratings and empties the inboxes. Setting it up and building the shortcut are in [siri.md](siri.md).
+
 ## Backup
 
 **Export ratings** downloads `cullture-ratings-<date>.json` with every entry, plus song names for the open playlist so the file is readable. **Import ratings** merges a file in: for each song the more recent rating wins, and play history is kept from either side.

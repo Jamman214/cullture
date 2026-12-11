@@ -134,8 +134,10 @@ export async function removeFromSource(src: Source, uris: string[], onBatch: (do
  * Creates a playlist and adds the songs. Throws only if it couldn't be created; if adding stops
  * part-way, the playlist exists, so it's returned with how many songs got in and the error.
  */
-export async function createPlaylist(me: SpotifyUser, name: string, uris: string[]): Promise<{ pl: SpotifyPlaylist; added: number; error?: unknown }> {
-    const body = { name, public: false, description: 'Songs I kept, sorted with Cullture' };
+export async function createPlaylist(
+    me: SpotifyUser, name: string, uris: string[], description = 'Songs I kept, sorted with Cullture'
+): Promise<{ pl: SpotifyPlaylist; added: number; error?: unknown }> {
+    const body = { name, public: false, description };
     let pl: SpotifyPlaylist;
     try {
         pl = await api<SpotifyPlaylist>('/me/playlists', { method: 'POST', body });

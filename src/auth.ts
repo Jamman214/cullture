@@ -22,26 +22,36 @@ export const setClientId = (id: string) => LS.set(KEY.clientId, id);
 export const hasToken = () => MOCK || !!LS.get<StoredToken | null>(KEY.token, null);
 export const signOut = () => LS.del(KEY.token);
 
-/** Starts the Authorization Code + PKCE flow by redirecting to Spotify. */
-export async function login(): Promise<void> {
+/** The Siri shortcut only reads what's playing and adds it to a playlist, so its sign-in can do no more. */
+const SIRI_SCOPES = 'user-read-playback-state playlist-modify-private';
+const SIRI = 'siri-';
+
+/**
+ * Starts the Authorization Code + PKCE flow by redirecting to Spotify. `forSiri` gets a separate
+ * sign-in for the Siri shortcut: refresh tokens are single-use, so it can't share this browser's.
+ */
+export async function login(forSiri = false): Promise<void> {
     if (MOCK) { location.reload(); return; }
     const clientId = getClientId();
     if (!clientId) throw new Error('Missing Client ID');
     const verifier = randStr(64);
-    const state = randStr(16);
+    const state = (forSiri ? SIRI : '') + randStr(16);
     LS.set(KEY.verifier, verifier);
     LS.set(KEY.state, state);
     const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     location.href = `${ACCOUNTS}/authorize?` + new URLSearchParams({
-        response_type: 'code', client_id: clientId, scope: SCOPES, redirect_uri: REDIRECT,
+        response_type: 'code', client_id: clientId, scope: forSiri ? SIRI_SCOPES : SCOPES, redirect_uri: REDIRECT,
         code_challenge_method: 'S256', code_challenge: challenge, state
     });
 }
 
-/** Completes sign-in if the page was opened by Spotify's redirect. */
-export async function handleRedirect(): Promise<void> {
+/**
+ * Completes sign-in if the page was opened by Spotify's redirect. A Siri sign-in isn't saved:
+ * its refresh token is returned, for the shortcut. Otherwise returns null.
+ */
+export async function handleRedirect(): Promise<string | null> {
     const q = new URLSearchParams(location.search);
-    if (!q.has('code') && !q.has('error')) return;
+    if (!q.has('code') && !q.has('error')) return null;
     history.replaceState(null, '', REDIRECT);
     if (q.get('error')) throw new Error(`Spotify sign-in did not finish (${q.get('error')}).`);
     const state = LS.get<string | null>(KEY.state, null);
@@ -62,9 +72,14 @@ export async function handleRedirect(): Promise<void> {
     if (!r.ok || !j.access_token) {
         throw new Error(`Spotify refused the sign-in: ${j.error_description || j.error || r.status}. Check the Redirect URI and user list in your app settings.`);
     }
-    saveToken(j as TokenResponse);
     LS.del(KEY.verifier);
     LS.del(KEY.state);
+    if (state.startsWith(SIRI)) {
+        if (!j.refresh_token) throw new Error('Spotify sent no refresh token for the shortcut. Try again.');
+        return j.refresh_token;
+    }
+    saveToken(j as TokenResponse);
+    return null;
 }
 
 function saveToken(t: TokenResponse): void {

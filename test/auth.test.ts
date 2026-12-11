@@ -37,4 +37,11 @@ describe('finishing sign-in', () => {
         await expect(handleRedirect()).rejects.toThrow(/Sign-in check failed/);
         expect(fetchMock).not.toHaveBeenCalled();
     });
+    it("returns a Siri sign-in's refresh token without signing this browser in with it", async () => {
+        localStorage.setItem(KEY.state, JSON.stringify('siri-abc'));
+        history.replaceState(null, '', '/?code=abc&state=siri-abc');
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ access_token: 'a', refresh_token: 'shortcut', expires_in: 3600 }))));
+        expect(await handleRedirect()).toBe('shortcut');
+        expect(hasToken()).toBe(false);
+    });
 });
