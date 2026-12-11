@@ -8,7 +8,7 @@ The stack is plain TypeScript and CSS, with no UI framework, bundled by Vite. Th
 
 - **No backend.** Sign-in uses Spotify's Authorization Code flow with PKCE, which needs no secret key. Each user registers their own Spotify app and pastes in its Client ID.
 - **Ratings belong to songs, not playlists.** A rating is keyed by Spotify track ID, so a song rated in one playlist shows that rating everywhere.
-- **Ratings live in the browser.** They're saved to localStorage, with JSON export and import as the backup and the way to move between browsers or addresses.
+- **Ratings live in the browser, and optionally in Spotify.** They're saved to localStorage. With sync on, they're also kept in seven private playlists that every browser shares; JSON export and import remain the backup.
 - **Spotify does the queueing.** When a song starts, the app hands Spotify the next 50 songs in order, so playback continues by itself even if the tab is in the background.
 - **Nothing destructive without confirmation.** Removing songs always goes through a confirm dialog, and group ratings can be undone.
 
@@ -25,6 +25,7 @@ The stack is plain TypeScript and CSS, with no UI framework, bundled by Vite. Th
 | [dashboard.md](docs/dashboard.md) | The stats screen: what it shows and where its data comes from |
 | [user-flows.md](docs/user-flows.md) | Start-up, rating, group rating, culling, keepers, backup |
 | [visual-design.md](docs/visual-design.md) | Colour tokens, typography, layout, small screens, accessibility |
+| [sync.md](docs/sync.md) | Syncing ratings between browsers through Spotify playlists |
 | [siri.md](docs/siri.md) | Rating by voice with a Siri shortcut, and how to build it |
 | [keyboard-shortcuts.md](docs/keyboard-shortcuts.md) | Every shortcut and when they apply |
 | [limits-and-changes.md](docs/limits-and-changes.md) | Known limits and where to make common changes |

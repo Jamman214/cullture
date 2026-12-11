@@ -148,12 +148,20 @@ export async function createPlaylist(
     }
     let added = 0;
     try {
-        for (const part of chunk(uris, WRITE_BATCH)) {
-            await api(`/playlists/${pl.id}/items`, { method: 'POST', body: { uris: part } });
-            added += part.length;
-        }
+        await addToPlaylist(pl.id, uris, n => { added += n; });
     } catch (error) {
         return { pl, added, error };
     }
     return { pl, added };
+}
+
+/** Adds songs in batches, calling onBatch with each batch's size. Returns the playlist's new version ID. */
+export async function addToPlaylist(id: string, uris: string[], onBatch?: (n: number) => void): Promise<string | undefined> {
+    let snap: string | undefined;
+    for (const part of chunk(uris, WRITE_BATCH)) {
+        const res = await api<{ snapshot_id?: string } | null>(`/playlists/${id}/items`, { method: 'POST', body: { uris: part } });
+        snap = res?.snapshot_id ?? snap;
+        onBatch?.(part.length);
+    }
+    return snap;
 }

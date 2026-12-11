@@ -33,9 +33,9 @@ Removal is disabled for playlists you can't edit.
 
 The second half of the Cull dialog saves songs rated at or above 3, 4 or 5 stars to a new private playlist with the name you give. It's added to the picker, and the toast links to it in Spotify. If the playlist was created but adding songs stopped part-way, it's still added to the picker, and the toast says how many of the songs got in and why it stopped; nothing is retried.
 
-## Siri rating
+## Rating sync and Siri
 
-Siri shortcuts add the playing song to one of five inbox playlists, **Cullture ★1** to **★5**. At start-up, after loading playlists and before reopening the last one, `importInbox` saves the ratings from any of them that changed since this browser last read them. They're never emptied. Setting it up and building the shortcut are in [siri.md](siri.md).
+**Sync ratings with Spotify…** keeps ratings and tags in seven private playlists, so every browser shares them. It syncs at start-up, a few seconds after each change, and on returning to the tab (see [sync.md](sync.md)). A Siri shortcut can rate the playing song by adding it to a star playlist (see [siri.md](siri.md)).
 
 ## Backup
 

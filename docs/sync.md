@@ -1,0 +1,52 @@
+# Rating sync
+
+Ratings and tags are kept in seven private Spotify playlists, so every browser you use shares them:
+
+| Playlist | Holds |
+| --- | --- |
+| **Cullture ★1** to **Cullture ★5** | Songs with that rating |
+| **Cullture: instrumental**, **Cullture: hidden** | Songs with that tag |
+
+Each browser still keeps its own copy in localStorage and works offline; `sync.ts` keeps the copy and the playlists in step. Turn it on with **Sync ratings with Spotify…** in the menu, once per browser. It creates any of the playlists that are missing.
+
+The playlists are Cullture's store: you can listen to them, but editing them by hand changes your ratings everywhere.
+
+## When it syncs
+
+- At start-up, after loading playlists and before reopening the last one.
+- 5 seconds after you last changed a rating or tag here, so a burst of ratings goes up together.
+- 5 seconds after you come back to the tab.
+
+Only one sync runs at a time. A failure shows a notification (the same one only once in a row) and the next sync tries again.
+
+## How it decides
+
+Each browser saves the **base**: what the playlists held after its last sync, and each playlist's version ID (`snapshot_id`). A sync compares each song three ways, in `plan`:
+
+| Here vs base | Spotify vs base | Result |
+| --- | --- | --- |
+| Same | Same | Nothing to do |
+| Changed | Same | Spotify takes this browser's change |
+| Same | Changed | This browser takes Spotify's change |
+| Changed | Changed | A rating wins over a clear; of two ratings, the newer wins (when it was rated here vs when it was added on Spotify) |
+
+Tags work the same way. A song in more than one star playlist (a Siri rating, or a move cut short) takes the star playlist it was added to last, and is removed from the others.
+
+**Safeguards:**
+
+- **The first sync only merges.** With no base, nothing counts as cleared on Spotify: songs Spotify lacks are uploaded, and songs only Spotify has are brought in. **Sync ratings with Spotify…** forgets the base, so it always starts this way.
+- **Clearing more than 5 songs needs a yes.** If another device cleared the rating or a tag from more than 5 songs, a dialog asks first. **Cancel** keeps them here and puts them back on Spotify. This also catches a playlist emptied by mistake.
+- **Nothing is lost if uploading fails.** Changes brought in are saved before anything is uploaded, and the base is saved only after every upload succeeds, so the next sync picks up where this one stopped.
+- **Adds happen before removes**, so a song moving between star playlists is never in neither.
+- **Sync stops if a playlist is missing.** If some but not all seven exist, start-up says which are missing; choosing **Sync ratings with Spotify…** recreates them.
+
+## Cost
+
+Each sync asks for the seven playlists' version IDs (seven small requests) and reads in full only the ones that changed since the base. The first sync uploads every rating, 10 songs a request, with progress shown when there are more than 50.
+
+## Limits
+
+- **Play history and preferences aren't synced**, only ratings and tags.
+- **A change between a sync's read and its upload can be missed** until that playlist changes again. Two devices would have to edit the same playlist within the same second or two.
+- **The time of a rating from another device is when it was uploaded**, not when it was made. Ratings upload within seconds, so this only matters for a browser that rated while offline.
+- **Relinked songs:** a song added by Siri while Spotify plays a regional copy is stored under the copy's ID.

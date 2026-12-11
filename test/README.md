@@ -15,7 +15,7 @@ npm run test:watch   # re-run as you edit
 | `state.test.ts` | Ratings, play history and tags, and when saved entries are removed |
 | `api.test.ts` | The Web API client: signing in again on 401, waiting on 429, retrying server errors |
 | `spotify.test.ts` | Loading songs and playlists: paging, and skipping local files, episodes and duplicates |
-| `siri.test.ts` | Saving ratings from the Siri inbox playlists: which rating wins, skipping unchanged playlists, saving before remembering a playlist's version |
+| `sync.test.ts` | Rating sync: which side wins in every case, the first sync only merging, skipping unchanged playlists, asking before clearing, recovering from a failed upload |
 | `cull.test.ts` | Importing ratings: which rating wins, merging tags |
 | `stats.test.ts` | The stats screen's numbers: counts, artists and albums, decades, months, top lists, the treemap layout, rating colours |
 | `cache.test.ts` | Spotting playlists that changed on Spotify since they were saved |

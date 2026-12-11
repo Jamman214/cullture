@@ -34,7 +34,7 @@ It gives up after six attempts in total.
 | Remove from playlist | `DELETE /playlists/{id}/items` | spotify.ts |
 | Remove from Liked Songs | `DELETE /me/library`, falling back to `DELETE /me/tracks` | spotify.ts |
 | Create playlist | `POST /me/playlists`, falling back to `POST /users/{id}/playlists` | spotify.ts |
-| Add to playlist | `POST /playlists/{id}/items` | spotify.ts |
+| Add to playlist (keepers, rating sync) | `POST /playlists/{id}/items` | spotify.ts |
 | Artist photos (stats treemap) | `GET /artists?ids=…` (up to 50), falling back to `GET /artists/{id}` one at a time | spotify.ts |
 | Devices | `GET /me/player/devices` | spotify.ts |
 | Play, pause, seek | `PUT /me/player/play`, `/pause`, `/seek` | player.ts |

@@ -40,8 +40,14 @@ export const S: AppState = {
 
 const storageError = () => toast('Could not save to browser storage. Export your ratings as a backup.');
 
+let edited = () => {};
+/** Called whenever ratings or tags are changed here (not when a sync brings them in), so main.ts can sync. */
+export function onRatingsEdited(f: () => void): void { edited = f; }
+
 let saveTimer: number | undefined;
+/** Saves after a change made here. Code bringing in other devices' changes uses flushRatings, so it doesn't trigger a sync back. */
 export function saveRatings(): void {
+    edited();
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => LS.set(KEY.ratings, S.ratings, storageError), 250);
 }

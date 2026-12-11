@@ -4,12 +4,10 @@ Rate the song that's playing by voice, with the phone locked: in the car with Ca
 
 ## How it works
 
-1. You say "Four stars". A Siri shortcut asks Spotify what's playing and adds it to a private playlist called **Cullture ★4**.
-2. The next time Cullture starts, it reads the five playlists **Cullture ★1** to **Cullture ★5** (`importInbox` in `siri.ts`), and saves each song's rating. It skips any playlist whose version ID (`snapshot_id`, which comes with the playlist list Cullture already loads) is the same as when this browser last read it, so a start with no new Siri ratings costs no extra requests.
+1. You say "Four stars". A Siri shortcut asks Spotify what's playing and adds it to **Cullture ★4**, one of the [rating sync](sync.md) playlists.
+2. The next sync, on any browser, brings the rating in and removes the song from any other star playlist it was in.
 
-The playlists are never emptied, so every browser picks up every Siri rating, and **Cullture ★5** is a playlist you can listen to. It only works one way: ratings made in the app stay in that browser, so keep exporting them as a backup.
-
-The rating time is when Siri added the song. A rating you make in the app afterwards wins, and if a song is in two inboxes, the newer one wins. Reading a song again changes nothing. A song you re-rate in the app stays in its old Siri playlist, but the app keeps the newer rating; delete songs from these playlists by hand whenever you like.
+The rating time is when Siri added the song, so a rating made in the app afterwards wins.
 
 ## Setting up
 
@@ -17,7 +15,7 @@ The rating time is when Siri added the song. A rating you make in the app afterw
 
 Choose **Set up Siri rating…** in the menu. This:
 
-1. creates any of the five playlists that are missing
+1. creates any of the seven sync playlists that are missing
 2. sends you to Spotify for a second sign-in, just for the shortcut. It asks only to read what's playing and change private playlists. It's separate from the browser's own sign-in, because each refresh uses up the refresh token, and the two would keep signing each other out.
 3. comes back and shows the shortcut's settings: one line of JSON with your Client ID, the shortcut's refresh token and the five playlist IDs. Press **Copy**.
 
@@ -62,6 +60,5 @@ Each is one **Run Shortcut** action that runs *Cullture rate* with a number as i
 
 - **Every 6 months, set up again.** Since June 2026, Spotify refresh tokens expire after 6 months. Redo step 1 and run *Cullture setup*.
 - **Locked-phone behaviour isn't guaranteed.** Siri runs shortcuts while locked as long as they don't open an app, but whether reading and saving `cullture.json` works while locked depends on iOS. Test it with the phone locked before relying on it in the car.
-- **The playlists grow.** A changed playlist is read in full: a few hundred songs is a handful of requests.
-- **Ratings appear when Cullture starts.** A Cullture tab left open shows them after a reload.
+- **Ratings appear at the next sync:** at start-up, or when you come back to a Cullture tab.
 - **Not tested against real Spotify.** The app side is tested with a simulated Spotify. The shortcut and the second sign-in haven't been run against a real account.

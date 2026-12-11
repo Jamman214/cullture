@@ -8,9 +8,10 @@ import { clickSelect, renderBulk, renderList, renderSummary, reshuffle, resumeTa
 import {
     followSpotify, goNext, goPrev, loadSDK, loopIfWaiting, playSong, prefsChanged, rateCurrent, ratingsChanged, renderDeck, seekBy, seekToFraction, setDragging, toggleTagCurrent, togglePlay
 } from './player';
-import { S, flushRatings, hasTag, rOf, reloadRatings, saveOpts, setRating, setTag } from './state';
+import { S, flushRatings, hasTag, onRatingsEdited, rOf, reloadRatings, saveOpts, setRating, setTag } from './state';
 import { nextTagFilter, TAGS, type TagKey, tagDef } from './tags';
-import { importInbox, setupSiri, showShortcutSettings } from './siri';
+import { setupSiri, showShortcutSettings } from './siri';
+import { LISTS, missingLists, setupSync, sync, syncSoon } from './sync';
 import { getMe, getSources } from './spotify';
 import { toast } from './toast';
 import type { SortKey } from './types';
@@ -122,6 +123,7 @@ function bindMenu(): void {
                 break;
             case 'export': exportRatings(); break;
             case 'import': $('#importFile').click(); break;
+            case 'sync': void setupSync(); break;
             case 'siri': void setupSiri(); break;
             case 'signout': signOut(); S.sdk?.disconnect(); location.reload(); break;
             case 'clientid': signOut(); showSetup(); break;
@@ -325,7 +327,8 @@ async function init(): Promise<void> {
     addEventListener('beforeunload', flushRatings);
     // Phones don't send beforeunload; they freeze the page, and may close it, once it's hidden.
     addEventListener('pagehide', flushRatings);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flushRatings(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushRatings(); else syncSoon(); });
+    onRatingsEdited(syncSoon);
     // Another tab saved ratings (this event only fires in other tabs): show them, rather than saving over them later.
     addEventListener('storage', e => {
         if (e.key !== KEY.ratings) return;
@@ -346,11 +349,14 @@ async function init(): Promise<void> {
         $('#srcGrid').innerHTML = `<div class="empty">${esc(messageOf(e))}</div>`;
         return;
     }
-    // Before opening a playlist, so its list shows the ratings made with Siri.
-    try {
-        const n = await importInbox();
-        if (n) toast(`Saved ${plural(n, 'rating')} made with Siri.`);
-    } catch (e) { toast('Couldn\'t read your Siri ratings: ' + messageOf(e)); }
+    // Before opening a playlist, so its list shows ratings from other devices and Siri.
+    const missing = missingLists();
+    if (!missing.length) {
+        const { pulled } = await sync();
+        if (pulled) toast(`Synced ${plural(pulled, 'song')} from Spotify.`);
+    } else if (missing.length < LISTS.length) {
+        toast(`Rating sync is off: ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} missing. Choose Sync ratings with Spotify to fix it.`);
+    }
     if (siriToken) void showShortcutSettings(siriToken);
 
     // Test mode has no browser player, so it plays on the simulated speaker the way phones use the Spotify app.

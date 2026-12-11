@@ -29,7 +29,7 @@ Each rating entry is `{ r, t, inst, hid }`: the rating from 1 to 5, when it was 
 | `culler:rankArtists` | How the stats screen ranks top artists: `weighted`, `avg` or `count` |
 | `culler:rankAlbums` | How the stats screen ranks top albums: `weighted`, `avg` or `count` |
 | `culler:artistTiles` | How the stats screen's artist treemap draws its tiles: `colours` or `photos` |
-| `culler:siriSeen` | Version ID (`snapshot_id`) of each Siri playlist when this browser last read it; unchanged ones are skipped at start-up |
+| `culler:syncBase` | What the sync playlists held after this browser's last sync: each song's rating and tags, and each playlist's version ID (see [sync.md](sync.md)) |
 | `culler:artistPhotos` | Artist photo URLs by Spotify artist ID, `''` for artists Spotify has no photo for, so each artist is asked for once. Kept in localStorage rather than IndexedDB: it's small (one URL per artist shown), read synchronously when the treemap draws, and losing it only costs a re-fetch |
 | `culler:prog:<id>` | Rated count and total per playlist, for the picker's progress bars |
 | `culler:cache:<id>` | When a playlist was saved, its Spotify version ID and song count |
