@@ -44,7 +44,9 @@ It takes the rating as its input.
 4. **Get Dictionary Value** `access_token` from step 2's result. Call it *Token*.
 5. **Get Contents of URL** `https://api.spotify.com/v1/me/player/currently-playing`, with the header `Authorization` = `Bearer ` + *Token*.
 6. **Get Dictionary Value** `item.uri` from that result. Call it *Song*. If it's empty, nothing is playing: **Stop This Shortcut**.
-7. **Get Dictionary Value** `playlists.<Shortcut Input>` from *Settings*. Call it *Inbox*.
+7. **Get Dictionary Value** `playlists` from *Settings*. Then **Get Dictionary Value** with *Shortcut Input* as the key, from that result. Call it *Inbox*.
+
+   `playlists` maps each star to its playlist ID, like `{"1": "…", "4": "…"}`, so input 4 picks the ID of **Cullture ★4**. The keys are star numbers, not positions.
 8. **Get Contents of URL** `https://api.spotify.com/v1/playlists/<Inbox>/items`
    - Method **POST**, Request Body **JSON**
    - One field: `uris`, type **Array**, holding *Song*
