@@ -7,41 +7,60 @@ import { importInbox } from '../src/siri';
 import { S, rOf, setRating } from '../src/state';
 import { reset } from './helpers';
 
-const inbox = (r: number, total: number) => ({ id: `in${r}`, name: `Cullture ★${r}`, total, readable: true, editable: true });
+const inbox = (r: number, total: number, snapshot = 'v1') => ({ id: `in${r}`, name: `Cullture ★${r}`, total, readable: true, editable: true, snapshot });
 const item = (id: string, added: string) => ({ added_at: added, item: { id, uri: `spotify:track:${id}`, name: id, duration_ms: 1 } });
 
-/** Answers like Spotify: each inbox holds the given songs; removals are recorded. */
+/** Answers like Spotify: each playlist holds the given songs, at version 'v1'. Anything but reading fails. */
 function spotify(contents: Record<string, ReturnType<typeof item>[]>) {
-    const removed: Record<string, string[]> = {};
     vi.mocked(api).mockImplementation(async (path, o) => {
         const m = path.match(/^\/playlists\/([^/]+)(\/items)?/);
-        if (!m) throw new Error('unexpected ' + path);
-        if (!m[2]) return { snapshot_id: 's' } as never;
-        if (o?.method === 'DELETE') {
-            const body = o.body as { items: { uri: string }[] };
-            (removed[m[1]] ??= []).push(...body.items.map(i => i.uri));
-            return { snapshot_id: 's2' } as never;
-        }
+        if (!m || (o?.method ?? 'GET') !== 'GET') throw new Error('unexpected ' + path);
+        if (!m[2]) return { snapshot_id: 'v1' } as never;
         const items = contents[m[1]] ?? [];
         return { items, next: null, total: items.length } as never;
     });
-    return removed;
 }
+const reads = (id: string) => vi.mocked(api).mock.calls.filter(([p]) => p.includes(id)).length;
 
 beforeEach(() => { reset(); vi.mocked(api).mockReset(); });
 
 describe('importInbox', () => {
-    it('saves each song at its inbox rating, then empties the inbox', async () => {
+    it("saves each song at its playlist's rating, without changing the playlist", async () => {
         S.sources = [inbox(4, 2), inbox(2, 0)];
-        const removed = spotify({ in4: [item('a', '2026-01-01T00:00:00Z'), item('b', '2026-01-02T00:00:00Z')] });
+        spotify({ in4: [item('a', '2026-01-01T00:00:00Z'), item('b', '2026-01-02T00:00:00Z')] });
         expect(await importInbox()).toBe(2);
         expect([rOf('a'), rOf('b')]).toEqual([4, 4]);
         expect(S.ratings.a.t).toBe(Date.parse('2026-01-01T00:00:00Z'));
-        expect(removed.in4).toEqual(['spotify:track:a', 'spotify:track:b']);
-        // Empty inboxes aren't read.
-        expect(vi.mocked(api).mock.calls.some(([p]) => p.includes('in2'))).toBe(false);
-        // Saved to storage before the removal, not just queued.
+        // Empty playlists aren't read.
+        expect(reads('in2')).toBe(0);
+        // Saved to storage at once, not just queued.
         expect(JSON.parse(localStorage.getItem(KEY.ratings)!).a.r).toBe(4);
+    });
+    it('skips a playlist that has not changed since it was last read, and reads it again once it has', async () => {
+        S.sources = [inbox(4, 1)];
+        spotify({ in4: [item('a', '2026-01-01T00:00:00Z')] });
+        await importInbox();
+        const first = reads('in4');
+        expect(await importInbox()).toBe(0);
+        expect(reads('in4')).toBe(first);
+        S.sources = [inbox(4, 1, 'v2')];
+        await importInbox();
+        expect(reads('in4')).toBeGreaterThan(first);
+    });
+    it('reads a playlist again if the last read failed part-way', async () => {
+        S.sources = [inbox(4, 1)];
+        vi.mocked(api).mockRejectedValue(new Error('Server error'));
+        await expect(importInbox()).rejects.toThrow();
+        spotify({ in4: [item('a', '2026-01-01T00:00:00Z')] });
+        expect(await importInbox()).toBe(1);
+    });
+    it('changes nothing when reading the same songs again', async () => {
+        S.sources = [inbox(3, 1)];
+        spotify({ in3: [item('a', '2026-01-01T00:00:00Z')] });
+        await importInbox();
+        localStorage.removeItem(KEY.siriSeen);
+        expect(await importInbox()).toBe(0);
+        expect(rOf('a')).toBe(3);
     });
     it('keeps a rating made in the app after Siri rated the song', async () => {
         setRating(['a'], 1, Date.parse('2026-03-01T00:00:00Z'));

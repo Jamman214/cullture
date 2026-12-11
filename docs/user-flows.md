@@ -36,7 +36,7 @@ The second half of the Cull dialog saves songs rated at or above 3, 4 or 5 stars
 
 ## Siri rating
 
-Siri shortcuts add the playing song to one of five inbox playlists, **Cullture ★1** to **★5**. At start-up, after loading playlists and before reopening the last one, `importInbox` saves those ratings and empties the inboxes. Setting it up and building the shortcut are in [siri.md](siri.md).
+Siri shortcuts add the playing song to one of five inbox playlists, **Cullture ★1** to **★5**. At start-up, after loading playlists and before reopening the last one, `importInbox` saves the ratings from any of them that changed since this browser last read them. They're never emptied. Setting it up and building the shortcut are in [siri.md](siri.md).
 
 ## Backup
 

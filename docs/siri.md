@@ -5,11 +5,11 @@ Rate the song that's playing by voice, with the phone locked: in the car with Ca
 ## How it works
 
 1. You say "Four stars". A Siri shortcut asks Spotify what's playing and adds it to a private playlist called **Cullture ★4**.
-2. The next time Cullture starts, it reads the five playlists **Cullture ★1** to **Cullture ★5** (`importInbox` in `siri.ts`), saves each song's rating, and empties them.
+2. The next time Cullture starts, it reads the five playlists **Cullture ★1** to **Cullture ★5** (`importInbox` in `siri.ts`), and saves each song's rating. It skips any playlist whose version ID (`snapshot_id`, which comes with the playlist list Cullture already loads) is the same as when this browser last read it, so a start with no new Siri ratings costs no extra requests.
 
-The playlists are only an inbox. Ratings still live in the browser, so keep exporting them as a backup.
+The playlists are never emptied, so every browser picks up every Siri rating, and **Cullture ★5** is a playlist you can listen to. It only works one way: ratings made in the app stay in that browser, so keep exporting them as a backup.
 
-The rating time is when Siri added the song. A rating you make in the app afterwards wins, and if a song is in two inboxes, the newer one wins. Ratings are saved before the inbox is emptied; if emptying fails, the next start reads the same songs again and changes nothing.
+The rating time is when Siri added the song. A rating you make in the app afterwards wins, and if a song is in two inboxes, the newer one wins. Reading a song again changes nothing. A song you re-rate in the app stays in its old Siri playlist, but the app keeps the newer rating; delete songs from these playlists by hand whenever you like.
 
 ## Setting up
 
@@ -62,5 +62,6 @@ Each is one **Run Shortcut** action that runs *Cullture rate* with a number as i
 
 - **Every 6 months, set up again.** Since June 2026, Spotify refresh tokens expire after 6 months. Redo step 1 and run *Cullture setup*.
 - **Locked-phone behaviour isn't guaranteed.** Siri runs shortcuts while locked as long as they don't open an app, but whether reading and saving `cullture.json` works while locked depends on iOS. Test it with the phone locked before relying on it in the car.
+- **The playlists grow.** A changed playlist is read in full: a few hundred songs is a handful of requests.
 - **Ratings appear when Cullture starts.** A Cullture tab left open shows them after a reload.
 - **Not tested against real Spotify.** The app side is tested with a simulated Spotify. The shortcut and the second sign-in haven't been run against a real account.

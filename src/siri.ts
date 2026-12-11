@@ -1,33 +1,35 @@
 /**
- * Rating with Siri. A Siri shortcut adds the playing song to one of five private "inbox"
- * playlists, "Cullture ★1" to "Cullture ★5". On start-up the app reads them, saves each song's
- * rating, and empties them. See docs/siri.md.
+ * Rating with Siri. A Siri shortcut adds the playing song to one of five private playlists,
+ * "Cullture ★1" to "Cullture ★5". On start-up the app reads any that changed and saves each song's
+ * rating. They're never emptied, so every browser picks up every Siri rating. See docs/siri.md.
  */
 import { messageOf } from './api';
 import { getClientId, login } from './auth';
 import { confirmBox } from './cull';
-import { MOCK } from './config';
+import { KEY, MOCK } from './config';
 import { S, flushRatings } from './state';
-import { createPlaylist, getTracks, removeFromSource } from './spotify';
+import { createPlaylist, getTracks } from './spotify';
 import { toast } from './toast';
 import type { Source } from './types';
-import { plural } from './util';
+import { LS, plural } from './util';
 
 const STARS = [1, 2, 3, 4, 5] as const;
 const inboxName = (r: number) => `Cullture ★${r}`;
 const inbox = (r: number): Source | undefined => S.sources.find(s => s.editable && s.name === inboxName(r));
 
 /**
- * Saves the ratings waiting in the inbox playlists, then empties them. A song's rating time is when
- * Siri added it, so a rating made later in the app wins, and of two inboxes the newer one wins.
- * Ratings are saved before anything is removed; if removing fails, the next start reads them again harmlessly.
+ * Saves the ratings in the Siri playlists. A song's rating time is when Siri added it, so a rating
+ * made later in the app wins, of two playlists the newer one wins, and reading a song again changes nothing.
+ * A playlist whose version ID hasn't changed since this browser last read it is skipped, at no cost:
+ * the version comes with the playlist list loaded at start-up.
  */
 export async function importInbox(): Promise<number> {
+    const seen = LS.get<Record<string, string>>(KEY.siriSeen, {});
     let n = 0;
     for (const r of STARS) {
         const src = inbox(r);
-        if (!src?.total) continue;
-        const tracks = await getTracks(src);
+        if (!src?.total || (src.snapshot && seen[src.id] === src.snapshot)) continue;
+        const tracks = await getTracks(src); // also refreshes src.snapshot
         for (const t of tracks) {
             const at = Date.parse(t.added) || Date.now();
             const e = S.ratings[t.id] || (S.ratings[t.id] = {});
@@ -36,9 +38,9 @@ export async function importInbox(): Promise<number> {
             e.t = at;
             n++;
         }
+        // Saved before the version, so a failure part-way means reading this playlist again next time.
         flushRatings();
-        await removeFromSource(src, tracks.map(t => t.uri), () => {});
-        src.total = 0;
+        if (src.snapshot) { seen[src.id] = src.snapshot; LS.set(KEY.siriSeen, seen); }
     }
     return n;
 }
@@ -54,7 +56,7 @@ export async function setupSiri(): Promise<void> {
     try {
         for (const r of STARS) {
             if (inbox(r)) continue;
-            const { pl } = await createPlaylist(S.me, inboxName(r), [], `Inbox for Siri ratings. Cullture empties it.`);
+            const { pl } = await createPlaylist(S.me, inboxName(r), [], 'Songs rated with Siri, read by Cullture.');
             S.sources.push({ id: pl.id, name: pl.name, img: null, total: 0, readable: true, editable: true });
         }
     } catch (e) {

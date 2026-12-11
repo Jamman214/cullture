@@ -36,6 +36,7 @@ export const KEY = {
     rankAlbums: P + 'rankAlbums',
     artistTiles: P + 'artistTiles',
     artistPhotos: P + 'artistPhotos',
+    siriSeen: P + 'siriSeen',
     progress: (sourceId: string) => `${P}prog:${sourceId}`,
     cache: (sourceId: string) => `${P}cache:${sourceId}`
 } as const;
