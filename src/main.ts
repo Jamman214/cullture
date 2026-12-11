@@ -349,11 +349,10 @@ async function init(): Promise<void> {
         $('#srcGrid').innerHTML = `<div class="empty">${esc(messageOf(e))}</div>`;
         return;
     }
-    // Before opening a playlist, so its list shows ratings from other devices and Siri.
+    // In the background: a sync can take minutes (a first upload), and redraws the list itself if it brings anything in.
     const missing = missingLists();
     if (!missing.length) {
-        const { pulled } = await sync();
-        if (pulled) toast(`Synced ${plural(pulled, 'song')} from Spotify.`);
+        void sync().then(({ pulled }) => { if (pulled) toast(`Synced ${plural(pulled, 'song')} from Spotify.`); });
     } else if (missing.length < LISTS.length) {
         toast(`Rating sync is off: ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} missing. Choose Sync ratings with Spotify to fix it.`);
     }

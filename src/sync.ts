@@ -97,9 +97,12 @@ export function plan(local: Ratings, base: Record<string, Synced>, remote: Map<s
 async function readRemote(lists: Record<ListKey, Source>, base: Base): Promise<{ remote: Map<string, RemoteSong>; snaps: Record<string, string> }> {
     const remote = new Map<string, RemoteSong>();
     const snaps: Record<string, string> = {};
-    for (const { key } of LISTS) {
+    // All seven at once: in turn, they'd take seven round trips on every sync.
+    const current = await Promise.all(LISTS.map(({ key }) =>
+        api<{ snapshot_id?: string } | null>(`/playlists/${lists[key].id}`, { query: { fields: 'snapshot_id' } })));
+    for (const [i, { key }] of LISTS.entries()) {
         const src = lists[key];
-        const snap = (await api<{ snapshot_id?: string } | null>(`/playlists/${src.id}`, { query: { fields: 'snapshot_id' } }))?.snapshot_id;
+        const snap = current[i]?.snapshot_id;
         let songs: [string, number][];
         if (snap && base.snaps[src.id] === snap) {
             songs = Object.entries(base.songs).filter(([, s]) => (isTag(key) ? !!s[key] : String(s.r) === key)).map(([id]) => [id, 0]);

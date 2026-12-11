@@ -13,7 +13,7 @@ The playlists are Cullture's store: you can listen to them, but editing them by 
 
 ## When it syncs
 
-- At start-up, after loading playlists and before reopening the last one.
+- At start-up, in the background once playlists have loaded, so the page opens straight away. If it brings ratings in, the list redraws.
 - 5 seconds after you last changed a rating or tag here, so a burst of ratings goes up together.
 - 5 seconds after you come back to the tab.
 
