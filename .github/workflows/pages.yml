@@ -29,7 +29,9 @@ jobs:
       - run: npm run build
         env:
           VITE_CLIENT_ID: ${{ vars.SPOTIFY_CLIENT_ID }}
+      # Named per attempt: a re-run sees every attempt's upload, and deploy-pages refuses when several share a name.
       - uses: actions/upload-pages-artifact@v5
-        with: { path: dist }
+        with: { path: dist, name: 'github-pages-${{ github.run_attempt }}' }
       - id: deploy
         uses: actions/deploy-pages@v5
+        with: { artifact_name: 'github-pages-${{ github.run_attempt }}' }
