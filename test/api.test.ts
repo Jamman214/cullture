@@ -55,16 +55,16 @@ describe('api', () => {
         await vi.advanceTimersByTimeAsync(200);
         expect(await call).toEqual({ ok: 1 });
     });
-    it("backs off 1, 2, 4… seconds after 429s whose Retry-After it can't read", async () => {
+    it("backs off 2, 4, 8… seconds after 429s whose Retry-After it can't read", async () => {
         vi.useFakeTimers();
         fetchMock.mockResolvedValueOnce(res(429, undefined, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }))
             .mockResolvedValueOnce(res(429)).mockResolvedValueOnce(res(200, { ok: 1 }));
         const call = api('/me');
-        await vi.advanceTimersByTimeAsync(900);
+        await vi.advanceTimersByTimeAsync(1_900);
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await vi.advanceTimersByTimeAsync(200);
         expect(fetchMock).toHaveBeenCalledTimes(2);
-        await vi.advanceTimersByTimeAsync(1_700);
+        await vi.advanceTimersByTimeAsync(3_700);
         expect(fetchMock).toHaveBeenCalledTimes(2);
         await vi.advanceTimersByTimeAsync(200);
         expect(await call).toEqual({ ok: 1 });

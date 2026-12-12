@@ -38,9 +38,9 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
             });
         if (r.status === 401 && !refreshed) { refreshed = force = true; continue; }
         if (r.status === 429) {
-            // Browsers can't read Retry-After (Spotify doesn't expose it), and it may be an HTTP date: then back off 1, 2, 4… seconds.
+            // Browsers can't read Retry-After (Spotify doesn't expose it), and it may be an HTTP date: then back off 2, 4, 8… seconds.
             const wait = Number(r.headers.get('Retry-After'));
-            await sleep(Math.min(Number.isFinite(wait) && wait > 0 ? wait : 2 ** i, 30) * 1000);
+            await sleep(Math.min(Number.isFinite(wait) && wait > 0 ? wait : 2 ** (i + 1), 30) * 1000);
             continue;
         }
         // Not POST: Spotify often answers 5xx to a request it carried out, and a repeat would queue or skip twice.
