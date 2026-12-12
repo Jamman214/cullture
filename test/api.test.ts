@@ -14,7 +14,7 @@ let clock = Date.now();
 beforeEach(() => {
     fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock);
     vi.useFakeTimers(); vi.setSystemTime(clock += 24 * 3_600_000); // past any pause an earlier test left, kept in memory too
-    localStorage.removeItem(KEY.pausedUntil); localStorage.removeItem(KEY.pauseStep);
+    localStorage.removeItem(KEY.pausedUntil); localStorage.removeItem(KEY.pauseStep); localStorage.removeItem(KEY.pauseQuota);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -92,6 +92,7 @@ describe('api', () => {
         await api('/me').catch(() => {});
         expect(pausedUntil()).toBe(Date.now() + 3_600_000);
         expect(document.querySelector('#toast')?.textContent).toMatch(/quota/);
+        await expect(api('/me')).rejects.toThrow(/quota/); // and every call refused during it says so
     });
     it('starts over at 60 seconds after 15 minutes without a 429', async () => {
         fetchMock.mockResolvedValue(res(429));

@@ -39,6 +39,7 @@ export const KEY = {
     syncBase: P + 'syncBase',
     pausedUntil: P + 'pausedUntil',
     pauseStep: P + 'pauseStep',
+    pauseQuota: P + 'pauseQuota',
     progress: (sourceId: string) => `${P}prog:${sourceId}`,
     cache: (sourceId: string) => `${P}cache:${sourceId}`
 } as const;

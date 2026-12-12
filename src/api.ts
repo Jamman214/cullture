@@ -31,7 +31,10 @@ const lastUntil = () => Math.max(memUntil, LS.get(KEY.pausedUntil, 0));
 export const pausedUntil = (): number => { const t = lastUntil(); return t > Date.now() ? t : 0; };
 
 const resumes = (until: number) => `Cullture has paused talking to it until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
-const pausedError = (until: number) => new SpotifyError(`Spotify is limiting requests. ${resumes(until)}`, 429);
+/** Says which kind of pause it is, so every error during it (in every tab) tells the user the same. */
+const pausedError = (until: number) => new SpotifyError(`${LS.get(KEY.pauseQuota, false)
+    ? 'Spotify says Cullture has used up its request quota, which can take many hours to reset.'
+    : 'Spotify is limiting requests.'} ${resumes(until)}`, 429);
 
 /** Waits for a free slot in this tab's budget and claims it; throws instead while requests are paused. */
 async function slot(urgent?: boolean): Promise<void> {
@@ -60,9 +63,10 @@ export function pause(quota = false): SpotifyError {
     const until = Math.max(existing, Date.now() + Math.min(60 * 2 ** step, 3600) * 1000);
     LS.set(KEY.pauseStep, Math.min(step + 1, MAX_STEP));
     LS.set(KEY.pausedUntil, until);
+    if (until > existing) LS.set(KEY.pauseQuota, quota);
     memUntil = until;
     const err = pausedError(until);
-    if (until > existing) toast(quota ? `Spotify says Cullture has used up its request quota, which can take many hours to reset. ${resumes(until)}` : err.message);
+    if (until > existing) toast(err.message);
     return err;
 }
 
