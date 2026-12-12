@@ -11,10 +11,10 @@ import { primeBeeper, setBeeping } from './beeper';
 import { SDK_URL } from './config';
 import { renderSummary, resumeTarget, rowEl, updateRow } from './list';
 import { type Context, type Effect, type Playback, type PlaybackEvent, position, transition } from './playback';
-import { S, hasTag, rOf, setRating, setTag } from './state';
+import { S, hasTag, rOf, setRating, setTag, setTracks } from './state';
 import { type TagKey, tagDef, tagsHtml } from './tags';
 import { toast } from './toast';
-import type { PlayerSnapshot, SpotifyDevice, SpotifyPlaybackState, SpotifyTrack } from './types';
+import type { PlayerSnapshot, SpotifyDevice, SpotifyPlaybackState, SpotifyTrack, Track } from './types';
 import { $, PAUSE_PATH, PLAY_PATH, fmt, starsHtml } from './util';
 
 /* ---------- The machine ---------- */
@@ -124,20 +124,28 @@ export function dispatch(event: PlaybackEvent): void {
     }
 }
 
+let plays = 0;
+let sending: Promise<void> = Promise.resolve();
+/** Commands go to Spotify one at a time, in order: otherwise an older one (a pause) can land after a newer one (resume) and win. */
+const send = (f: () => Promise<void>) => { sending = sending.then(f).catch(console.error); };
+
 function run(fx: Effect): void {
     switch (fx.kind) {
-        case 'play': void sendPlay(fx.id, fx.alone, fx.position); break;
-        case 'pause': void control(() => S.sdk!.pause(), '/me/player/pause'); break;
-        case 'resume': void control(() => S.sdk!.resume(), '/me/player/play', {}, 'Couldn\'t resume playback'); break;
-        case 'seek': void control(() => S.sdk!.seek(Math.round(fx.ms)), '/me/player/seek', { position_ms: Math.round(fx.ms) }); break;
+        case 'play': { const n = ++plays; send(() => sendPlay(fx.id, fx.alone, fx.position, () => n !== plays)); break; }
+        case 'pause': send(() => control(() => S.sdk!.pause(), '/me/player/pause')); break;
+        case 'resume': send(() => control(() => S.sdk!.resume(), '/me/player/play', {}, 'Couldn\'t resume playback')); break;
+        case 'seek': send(() => control(() => S.sdk!.seek(Math.round(fx.ms)), '/me/player/seek', { position_ms: Math.round(fx.ms) })); break;
         case 'toast': toast(fx.text); break;
         case 'later': setTimeout(() => dispatch(fx.event), fx.ms); break;
     }
 }
 
-async function sendPlay(id: string, alone: boolean, positionMs: number): Promise<void> {
+/** `stale` says a newer song was asked for since: then this one is dropped, and its failure isn't reported. */
+async function sendPlay(id: string, alone: boolean, positionMs: number, stale: () => boolean): Promise<void> {
+    if (stale()) return;
     void S.sdk?.activateElement();
     const device = await findDevice().catch(() => null);
+    if (stale()) return;
     if (!device) {
         dispatch({ type: 'failed', message: S.sdk ? 'The browser player lost its connection. Try again in a moment, or reload the page.' : NO_PLAYER });
         return;
@@ -150,12 +158,14 @@ async function sendPlay(id: string, alone: boolean, positionMs: number): Promise
     // The song is next in Spotify's queue: skip to it, so it isn't left there to play again.
     // Not while Spotify is repeating a song for "wait for a rating": nothing is queued then.
     const skip = !!ctx && !positionMs && !S.opts.waitForRating && id === await upNext();
+    if (stale()) return;
     try {
         // Forgotten only once the skip worked: after a failed one it's still queued, and pressing play skips to it again.
-        if (skip) { await api('/me/player/next', { method: 'POST', query: { device_id: device } }); S.spotifyQueued = null; }
-        else await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body: { ...body, position_ms: Math.round(positionMs) } });
+        if (skip) { await api('/me/player/next', { method: 'POST', query: { device_id: device }, urgent: true }); S.spotifyQueued = null; }
+        else await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body: { ...body, position_ms: Math.round(positionMs) }, urgent: true });
         if (ctx) await syncRepeat(device);
     } catch (e) {
+        if (stale()) return;
         const s = statusOf(e);
         // 404 or 5xx (e.g. Bad gateway): the Spotify app went to sleep; look for it again next time
         if (!S.sdk && (s === 404 || (s ?? 0) >= 500)) {
@@ -197,7 +207,7 @@ export function loopIfWaiting(): void {
 async function control(viaSdk: () => Promise<void>, path: string, query: Record<string, number> = {}, failMessage?: string): Promise<void> {
     try {
         if (S.sdk) await viaSdk();
-        else await api(path, { method: 'PUT', query: { ...query, device_id: S.deviceId ?? '' } });
+        else await api(path, { method: 'PUT', query: { ...query, device_id: S.deviceId ?? '' }, urgent: true });
     } catch (e) {
         if (failMessage) dispatch({ type: 'failed', message: `${failMessage}: ${messageOf(e)}` });
     }
@@ -300,6 +310,15 @@ function matchSong({ id, uri, linked, name, artists }: Pick<PlayerSnapshot, 'id'
 
 /** What Spotify last reported playing that isn't in the open list; shown when the state has no `cur`. */
 let otherSong: { name: string; artists: string; big: string } | null = null;
+
+/** Replaces the open list. A playing song that isn't in the new one carries on as a song from outside it. */
+export function setList(tracks: Track[]): void {
+    const was = S.pb.cur ? S.byId.get(S.pb.cur) : undefined;
+    setTracks(tracks);
+    if (!was || S.byId.has(was.id)) return;
+    otherSong = { name: was.name, artists: was.artists, big: was.big };
+    dispatch({ type: 'left' });
+}
 
 /** Turns a Spotify report into an event, matching the song to the open list. */
 function report(snap: PlayerSnapshot): void {

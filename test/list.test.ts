@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clickSelect, computeView, renderList, reshuffle, resumeTarget, rowEl, showMore, toggleSel } from '../src/list';
+import { clickSelect, computeView, renderList, reshuffle, resumeTarget, rowEl, showMore, toggleSel, updateRow } from '../src/list';
 import { S, setRating, setTag } from '../src/state';
 import { reset, track } from './helpers';
 import { $ } from '../src/util';
@@ -178,5 +178,16 @@ describe('rendering a long list in batches', () => {
         expect(rows()).toBe(200);
         expect(rowEl('t450')).toBeNull(); // far down: not worth rendering hundreds of rows for
         expect(rows()).toBe(200);
+    });
+});
+
+describe('updateRow', () => {
+    it('keeps keyboard focus on the star that was pressed', () => {
+        renderList();
+        rowEl('a')!.querySelector<HTMLElement>('.star[data-v="4"]')!.focus();
+        setRating(['a'], 4);
+        updateRow('a');
+        expect(document.activeElement).toBe(rowEl('a')!.querySelector('.star[data-v="4"]'));
+        expect(rowEl('a')!.querySelector('.stars')!.getAttribute('data-r')).toBe('4');
     });
 });

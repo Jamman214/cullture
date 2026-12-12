@@ -65,7 +65,9 @@ export type PlaybackEvent =
     /** A preference changed. */
     | { type: 'prefsChanged' }
     /** A Spotify request failed. */
-    | { type: 'failed'; message: string };
+    | { type: 'failed'; message: string }
+    /** The playing song is no longer in the open list (another playlist was opened, or it was removed). */
+    | { type: 'left' };
 
 export type Effect =
     /** Ask Spotify to play `id` from `position`, alone or followed by the rest of the list. */
@@ -122,6 +124,12 @@ export function transition(s: Playback, e: PlaybackEvent, c: Context): Result {
         case 'next':
             if (e.from && e.from !== s.cur) return [s, []];
             return advance(s, c);
+
+        case 'left':
+            if (!s.cur) return [s, []];
+            // It carries on as a song from outside the list; one that had stopped has nothing left to rate it from.
+            if (s.mode !== 'playing' && s.mode !== 'paused') return [{ ...s, mode: 'idle', cur: null, expect: null }, []];
+            return [{ ...s, cur: null, pos: position(s, c.now), at: c.now, alone: false, expect: null }, []];
 
         case 'prev': {
             const id = s.cur && c.prev(s.cur);

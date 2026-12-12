@@ -4,8 +4,8 @@ import { KEY } from './config';
 import { saveCached, saveRemoved } from './cache';
 import { TAGS } from './tags';
 import { renderList } from './list';
-import { renderDeck } from './player';
-import { S, rOf, saveRatings, setTracks } from './state';
+import { renderDeck, setList } from './player';
+import { S, rOf, saveRatings } from './state';
 import { createPlaylist, removeFromSource } from './spotify';
 import { toast } from './toast';
 import type { Ratings } from './types';
@@ -102,7 +102,7 @@ export async function removeTracks(ids: string[]): Promise<void> {
     if (src.total != null) src.total = Math.max(0, src.total - gone.size);
     void saveRemoved(songs.filter(t => gone.has(t.uri)));
     if (S.source === src) {
-        setTracks(S.tracks.filter(t => !gone.has(t.uri)));
+        setList(S.tracks.filter(t => !gone.has(t.uri)));
         // Keep the saved copy in step, so it isn't flagged as changed on Spotify next time.
         void saveCached(src, S.tracks);
         renderList();

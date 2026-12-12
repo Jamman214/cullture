@@ -26,7 +26,7 @@ Songs play either in the browser tab or on another Spotify device. Playback is r
 
 `transition(state, event, context)` is the only code that decides what happens. It returns the new state and a list of effects for `player.ts` to carry out. It's a pure function: it doesn't touch the page, the network or the clock, so every playback rule is in one file and can be tested on its own.
 
-**Events** are what can happen: `play`, `toggle`, `next`, `prev`, `seek`, `spotify` (a report from Spotify), `tick` (four times a second), `rated`, `prefsChanged` and `failed`.
+**Events** are what can happen: `play`, `toggle`, `next`, `prev`, `seek`, `spotify` (a report from Spotify), `tick` (four times a second), `rated`, `prefsChanged`, `failed` and `left` (the playing song is no longer in the open list, so it carries on as a song from outside it).
 
 **Effects** are what the machine asks for: `play`, `pause`, `resume` and `seek` (sent to Spotify), `toast`, and `later` (send an event after a delay, used for the short pause before auto-advancing).
 
@@ -43,7 +43,7 @@ Songs play either in the browser tab or on another Spotify device. Playback is r
 
 `renderDeck` draws the whole player bar from `S.pb`: song details, the stars, the play or pause icon, which buttons are disabled, the `waiting` class, the tab title, and the reminder beep. Because all of these are derived from the mode, they can't drift out of step. For example, the beep is on exactly when the mode is `waiting`.
 
-Everything else in the app calls actions that send events: `playSong`, `togglePlay`, `goNext`, `goPrev`, `seekTo`, `seekBy`, `seekToFraction`, `rateCurrent`, `ratingsChanged` and `prefsChanged`.
+Everything else in the app calls actions that send events: `playSong`, `togglePlay`, `goNext`, `goPrev`, `seekTo`, `seekBy`, `seekToFraction`, `rateCurrent`, `ratingsChanged`, `prefsChanged` and `setList` (replaces the open list).
 
 ## Two playback routes
 

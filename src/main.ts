@@ -118,7 +118,8 @@ function bindMenu(): void {
         menu.hidden = true;
         switch (act) {
             case 'reload':
-                if (S.source) void openSource(S.source.id, { refresh: true });
+                // On the picker the last playlist is still open behind it, but the picker is what's being reloaded.
+                if (S.source && $('#picker').hidden) void openSource(S.source.id, { refresh: true });
                 else void loadSources().then(renderPicker).catch((e: unknown) => toast(messageOf(e)));
                 break;
             case 'export': exportRatings(); break;
@@ -308,7 +309,7 @@ function bindKeys(): void {
         const tag = TAGS.find(t => t.hotkey === e.key.toLowerCase());
         if (tag) { toggleTagCurrent(tag.key); return; }
         if (e.key === '0' || e.key === 'Backspace') { e.preventDefault(); rateCurrent(null); return; }
-        if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); togglePlay(); return; }
+        if (e.key === ' ' && !t.matches('button,input[type=checkbox]')) { e.preventDefault(); togglePlay(); return; }
         if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) goNext(); else seekBy(15000); return; }
         if (e.key === 'ArrowLeft') { e.preventDefault(); if (e.shiftKey) goPrev(); else seekBy(-15000); return; }
         if (e.key.toLowerCase() === 'n') goNext();

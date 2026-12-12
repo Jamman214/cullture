@@ -69,6 +69,22 @@ describe('api', () => {
         await vi.advanceTimersByTimeAsync(200);
         expect(await call).toEqual({ ok: 1 });
     });
+    it('gives up after six 429s without a pointless last wait', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockResolvedValue(res(429));
+        const call = api('/me').catch((e: unknown) => e as Error);
+        await vi.advanceTimersByTimeAsync(2_000 + 4_000 + 8_000 + 16_000 + 30_000);
+        expect(fetchMock).toHaveBeenCalledTimes(6);
+        expect((await call).message).toMatch(/rate-limiting/);
+    });
+    it('retries a button press once on 429s, then fails instead of acting a minute later', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockResolvedValue(res(429));
+        const call = api('/me/player/next', { method: 'POST', urgent: true }).catch((e: unknown) => e as Error);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect((await call).message).toMatch(/rate-limiting/);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
     it('retries a server error twice before giving up', async () => {
         vi.useFakeTimers();
         fetchMock.mockResolvedValue(res(503, { error: { message: 'Busy' } }));

@@ -10,7 +10,7 @@ import { confirmBox } from './cull';
 import { renderList } from './list';
 import { renderDeck } from './player';
 import { S, flushRatings } from './state';
-import { addToPlaylist, createPlaylist, getTracks, removeFromSource } from './spotify';
+import { addToPlaylist, createPlaylist, getSources, getTracks, removeFromSource } from './spotify';
 import { TAGS, type TagKey } from './tags';
 import { toast } from './toast';
 import type { Paging, Ratings, Source, SpotifyPlaylist } from './types';
@@ -138,7 +138,7 @@ async function run(): Promise<{ pulled: number; pushed: number }> {
     const lists = Object.fromEntries(LISTS.map(l => [l.key, syncList(l.key)])) as Record<ListKey, Source | undefined>;
     if (Object.values(lists).some(s => !s)) return { pulled: 0, pushed: 0 };
     const base = LS.get<Base>(KEY.syncBase, { songs: {}, snaps: {} });
-    const { remote, snaps } = await readRemote(lists as Record<ListKey, Source>, base);
+    let { remote, snaps } = await readRemote(lists as Record<ListKey, Source>, base);
 
     let p = plan(S.ratings, base.songs, remote);
     if (p.cleared.length > CONFIRM_OVER) {
@@ -147,7 +147,8 @@ async function run(): Promise<{ pulled: number; pushed: number }> {
             `Another device removed the rating or a tag from ${plural(p.cleared.length, 'song')}. Clear them here too? Keep them puts them back on Spotify.`,
             'Clear them'
         );
-        // Planned again: ratings may have changed while the question was open.
+        // Read and planned again: ratings here or on Spotify (a Siri rating) may have changed while the question was open.
+        ({ remote, snaps } = await readRemote(lists as Record<ListKey, Source>, base));
         p = plan(S.ratings, base.songs, remote, !ok);
     }
 
@@ -207,6 +208,9 @@ export function syncSoon(): void {
 export async function createLists(): Promise<boolean> {
     if (!S.me) return false;
     try {
+        // Another device may have made them since this page loaded: look again, or a second set gets made.
+        const fresh = await getSources(S.me);
+        S.sources = fresh.map(f => S.sources.find(s => s.id === f.id) ?? f);
         for (const l of LISTS) {
             if (syncList(l.key)) continue;
             const { pl } = await createPlaylist(S.me, l.name, [], 'Cullture keeps your ratings here. Edit with care.');

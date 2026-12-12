@@ -42,11 +42,10 @@ Tags work the same way. A song in more than one star playlist (a Siri rating, or
 
 ## Cost
 
-Each sync asks for the seven playlists' version IDs (seven small requests) and reads in full only the ones that changed since the base. The first sync uploads every rating, 10 songs a request, with progress shown when there are more than 50.
+Each sync reads the seven playlists' version IDs from your list of playlists (one request per 50 playlists, usually one) and reads in full only the ones that changed since the base. The first sync uploads every rating, 10 songs a request, with progress shown when there are more than 50.
 
 ## Limits
 
 - **Play history and preferences aren't synced**, only ratings and tags.
-- **A change between a sync's read and its upload can be missed** until that playlist changes again. Two devices would have to edit the same playlist within the same second or two.
+- **A change between a sync's read and its upload can be missed** until that playlist changes again. The window is the time the uploads take: seconds usually, but minutes on a first sync or while Spotify is rate-limiting. The playlists are read again after the clear-confirm question, so time spent on it doesn't count.
 - **The time of a rating from another device is when it was uploaded**, not when it was made. Ratings upload within seconds, so this only matters for a browser that rated while offline.
-- **Relinked songs:** a song added by Siri while Spotify plays a regional copy is stored under the copy's ID.

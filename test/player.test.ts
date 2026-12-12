@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/api', async importOriginal => ({ ...(await importOriginal<typeof import('../src/api')>()), api: vi.fn(async () => null) }));
 import { SpotifyError, api } from '../src/api';
 import { computeView } from '../src/list';
-import { dispatch, followSpotify, loopIfWaiting, playSong, rateCurrent, toggleTagCurrent } from '../src/player';
+import { dispatch, followSpotify, loopIfWaiting, playSong, rateCurrent, setList, toggleTagCurrent } from '../src/player';
 import { S, hasTag, rOf, setRating } from '../src/state';
 import { reset, track } from './helpers';
 
@@ -101,6 +101,23 @@ describe('playing through the Spotify app (no browser player, as on phones)', ()
             S.spotifyQueued = 'd'; // out of date: it played while the app was in the background
             started('b');
             await vi.waitFor(() => expect(queuedUris()).toContain('spotify:track:c'));
+        });
+        it('on two quick presses, plays the second song, never the first after it', async () => {
+            S.deviceId = 'ph';
+            let answer!: () => void;
+            const slow = new Promise<void>(r => { answer = r; });
+            // Spotify's queue has b next, and is slow to say so.
+            vi.mocked(api).mockImplementation(async (path, o) => {
+                if (path !== '/me/player/queue' || o?.method) return null;
+                await slow;
+                return { queue: [{ id: 'b', uri: 'spotify:track:b' }] };
+            });
+            await playSong('b');
+            await playSong('c');
+            answer();
+            await vi.waitFor(() => expect(lastBody()).toMatchObject({ offset: { uri: 'spotify:track:c' } }));
+            await new Promise(r => setTimeout(r, 20));
+            expect(vi.mocked(api).mock.calls.filter(c => c[0] === '/me/player/next' || c[0] === '/me/player/play')).toHaveLength(1);
         });
         it("starts a song directly, not by skipping, when Spotify's queue shows it isn't next", async () => {
             S.deviceId = 'ph';
@@ -289,6 +306,27 @@ describe('rating the playing song', () => {
         await playSong('a');
         rateCurrent(3);
         expect(document.querySelector('#dStars')?.getAttribute('data-r')).toBe('3');
+    });
+});
+
+describe('opening another playlist while a song plays', () => {
+    it('keeps showing the song, with nothing to rate, and Next starts the new list', async () => {
+        await playSong('b');
+        setList(['x', 'y'].map(id => track(id)));
+        computeView();
+        expect(S.pb).toMatchObject({ mode: 'playing', cur: null });
+        expect(document.querySelector('#dTitle')?.textContent).toBe('Song b');
+        expect(document.querySelector<HTMLElement>('#dStars')!.hidden).toBe(true);
+        dispatch({ type: 'next' });
+        expect(S.pb.cur).toBe('x');
+    });
+    it('stops waiting for a rating it can no longer take', async () => {
+        S.opts.waitForRating = true;
+        await playSong('b');
+        S.pb = { ...S.pb, mode: 'waiting' };
+        setList([track('x')]);
+        expect(S.pb).toMatchObject({ mode: 'idle', cur: null });
+        expect(document.title).not.toMatch(/Rate to continue/);
     });
 });
 

@@ -104,10 +104,12 @@ export function setRankBy(id: string, by: string): void {
 
 export async function renderStats(): Promise<void> {
     const n = ++seq;
-    if (!S.source) scope = 'all';
+    // From the picker, the playlist last open (and maybe still playing) isn't "this playlist".
+    const list = from === 'work' ? S.source : null;
+    if (!list) scope = 'all';
     const listBtn = $('#scopeList');
-    listBtn.hidden = !S.source;
-    listBtn.title = S.source?.name ?? '';
+    listBtn.hidden = !list;
+    listBtn.title = list?.name ?? '';
     for (const b of $('#scope').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.scope === scope));
     const body = $('#statsBody');
     tip(null);

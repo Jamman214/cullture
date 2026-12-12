@@ -10,13 +10,15 @@ interface ApiOpts {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: unknown;
     query?: Record<string, string | number>;
+    /** A button press: on 429 retry once, after 2 seconds, then fail: a play or skip landing a minute later is worse than an error. */
+    urgent?: boolean;
 }
 
 /**
  * Calls the Spotify Web API. Accepts a path ("/me") or a full URL (Spotify's `next` links).
  * Refreshes the token once on 401, waits on 429, retries brief 5xx errors (except POST, which isn't safe to repeat).
  */
-export async function api<T = unknown>(path: string, { method = 'GET', body, query }: ApiOpts = {}): Promise<T> {
+export async function api<T = unknown>(path: string, { method = 'GET', body, query, urgent }: ApiOpts = {}): Promise<T> {
     let url = path.startsWith('http') ? path : API + path;
     if (query) {
         const qs = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]));
@@ -38,6 +40,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
             });
         if (r.status === 401 && !refreshed) { refreshed = force = true; continue; }
         if (r.status === 429) {
+            if (i === 5 || (urgent && i === 1)) break; // no point waiting when there's no try after it
             // Browsers can't read Retry-After (Spotify doesn't expose it), and it may be an HTTP date: then back off 2, 4, 8… seconds.
             const wait = Number(r.headers.get('Retry-After'));
             await sleep(Math.min(Number.isFinite(wait) && wait > 0 ? wait : 2 ** (i + 1), 30) * 1000);

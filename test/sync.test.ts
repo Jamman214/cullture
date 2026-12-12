@@ -4,7 +4,7 @@ vi.mock('../src/api', async importOriginal => ({ ...(await importOriginal<typeof
 import { api } from '../src/api';
 import { KEY } from '../src/config';
 import { S, rOf } from '../src/state';
-import { LISTS, type RemoteSong, plan, sync } from '../src/sync';
+import { LISTS, type RemoteSong, createLists, plan, sync } from '../src/sync';
 import type { Ratings } from '../src/types';
 import { reset } from './helpers';
 
@@ -81,7 +81,7 @@ function spotify(start: Record<string, [string, string][]> = {}) {
     S.sources = [...lists].map(([id, l]) => ({ id, name: l.name, total: l.items.length, readable: true, editable: true }));
     const writes: string[] = [];
     vi.mocked(api).mockImplementation(async (path, o) => {
-        if (path.startsWith('/me/playlists')) return { items: [...lists].map(([id, l]) => ({ id, name: l.name, snapshot_id: `v${l.v}` })), next: null } as never;
+        if (path.startsWith('/me/playlists')) return { items: [...lists].map(([id, l]) => ({ id, name: l.name, snapshot_id: `v${l.v}`, owner: { id: 'me' } })), next: null } as never;
         const m = path.match(/^\/playlists\/([^/?]+)(\/items)?/)!;
         const l = lists.get(m[1])!;
         const method = o?.method ?? 'GET';
@@ -149,6 +149,29 @@ describe('sync', () => {
         await done;
         expect(rOf('f')).toBe(2);
         expect(fake.lists.get('p1')!.items).toHaveLength(6);
+    });
+    it('takes a Siri rating made while the clear question was open', async () => {
+        const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+        S.ratings = Object.fromEntries(ids.map(id => [id, { r: 2, t: 1 }]));
+        const fake = spotify();
+        await sync();
+        fake.lists.get('p1')!.items = []; fake.lists.get('p1')!.v++;
+        const done = sync();
+        await vi.waitFor(() => expect(document.querySelector<HTMLDialogElement>('#confirmDlg')!.open).toBe(true));
+        const four = fake.lists.get('p3')!;
+        four.items.push(['z', new Date().toISOString()]); four.v++;
+        document.querySelector<HTMLButtonElement>('#cfNo')!.click();
+        await done;
+        expect(rOf('z')).toBe(4);
+    });
+    it('does not make a second set of playlists that another device made after this page loaded', async () => {
+        S.me = { id: 'me' };
+        const fake = spotify();
+        S.sources = [];
+        expect(await createLists()).toBe(true);
+        expect(fake.writes).toEqual([]);
+        expect(vi.mocked(api).mock.calls.some(([p, o]) => p.includes('/users/') || o?.method === 'POST')).toBe(false);
+        expect(S.sources.filter(s => s.name.startsWith('Cullture'))).toHaveLength(7);
     });
     it('keeps the ratings it brought in when sending fails, and tries again next time', async () => {
         S.ratings = { a: { r: 3, t: 1 } };

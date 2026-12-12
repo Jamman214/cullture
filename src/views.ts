@@ -3,8 +3,8 @@ import { messageOf, statusOf } from './api';
 import { getClientId } from './auth';
 import { BUILT_IN_ID, KEY, REDIRECT } from './config';
 import { renderList } from './list';
-import { renderDeck } from './player';
-import { S, setTracks } from './state';
+import { renderDeck, setList } from './player';
+import { S } from './state';
 import { cacheMeta, isStale, loadCached, saveCached } from './cache';
 import { getTracks } from './spotify';
 import { toast } from './toast';
@@ -136,7 +136,7 @@ export async function openSource(id: string, { refresh = false } = {}): Promise<
             if (m) m.textContent = `Loading songs… ${n}${total ? ' of ' + total : ''}`;
         });
         if (S.source !== src) return; // another playlist was opened meanwhile
-        setTracks(tracks);
+        setList(tracks);
         if (cached && isStale(src)) toast('This playlist has changed on Spotify. Use Reload songs from Spotify in the ⋯ menu to update it.');
     } catch (e) {
         if (S.source !== src) return;

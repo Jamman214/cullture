@@ -92,7 +92,12 @@ export function updateRow(id: string | null): void {
     if (!id) return;
     const el = $('#list').querySelector(`.row[data-id="${id}"]`);
     const t = S.byId.get(id);
-    if (el && t) el.outerHTML = rowHtml(t);
+    if (!el || !t) return;
+    // Replacing the row drops keyboard focus from its star or play button: put it back on the same control.
+    const controls = (row: Element | null) => [...row?.querySelectorAll<HTMLElement>('input,button') ?? []];
+    const i = controls(el).indexOf(document.activeElement as HTMLElement);
+    el.outerHTML = rowHtml(t);
+    if (i >= 0) controls($('#list').querySelector(`.row[data-id="${id}"]`))[i]?.focus();
 }
 
 export function rowEl(id: string): HTMLElement | null {
