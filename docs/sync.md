@@ -21,7 +21,7 @@ Only one sync runs at a time. A failure shows a notification (the same one only 
 
 ## How it decides
 
-Each browser saves the **base**: what the playlists held after its last sync, and each playlist's version ID (`snapshot_id`). A sync compares each song three ways, in `plan`:
+Each browser saves the **base**: what the playlists held after its last sync, and each playlist's version ID (`snapshot_id`). Each sync first reads the versions from your list of playlists (one request, or one per 50 playlists until all seven are found) and downloads only the playlists whose version changed. A sync compares each song three ways, in `plan`:
 
 | Here vs base | Spotify vs base | Result |
 | --- | --- | --- |

@@ -81,6 +81,7 @@ function spotify(start: Record<string, [string, string][]> = {}) {
     S.sources = [...lists].map(([id, l]) => ({ id, name: l.name, total: l.items.length, readable: true, editable: true }));
     const writes: string[] = [];
     vi.mocked(api).mockImplementation(async (path, o) => {
+        if (path.startsWith('/me/playlists')) return { items: [...lists].map(([id, l]) => ({ id, name: l.name, snapshot_id: `v${l.v}` })), next: null } as never;
         const m = path.match(/^\/playlists\/([^/?]+)(\/items)?/)!;
         const l = lists.get(m[1])!;
         const method = o?.method ?? 'GET';
@@ -112,9 +113,10 @@ describe('sync', () => {
         expect(fake.lists.get('p2')!.items.map(([id]) => id)).toEqual(['a']);
         expect(JSON.parse(localStorage.getItem(KEY.ratings)!).b.r).toBe(5);
 
-        const reads = fake.itemReads();
+        vi.mocked(api).mockClear();
         expect(await sync()).toEqual({ pulled: 0, pushed: 0 });
-        expect(fake.itemReads()).toBe(reads);
+        expect(fake.itemReads()).toBe(0);
+        expect(api).toHaveBeenCalledTimes(1); // one look at your playlists' versions, not one per playlist
         expect(fake.writes).toEqual(['POST Cullture ★3']);
     });
     it('takes a Siri rating added to another star playlist after a sync, and removes the old one', async () => {

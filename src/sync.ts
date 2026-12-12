@@ -5,7 +5,7 @@
  * from other devices'. See docs/sync.md.
  */
 import { api, messageOf } from './api';
-import { KEY } from './config';
+import { KEY, PAGE } from './config';
 import { confirmBox } from './cull';
 import { renderList } from './list';
 import { renderDeck } from './player';
@@ -13,7 +13,7 @@ import { S, flushRatings } from './state';
 import { addToPlaylist, createPlaylist, getTracks, removeFromSource } from './spotify';
 import { TAGS, type TagKey } from './tags';
 import { toast } from './toast';
-import type { Ratings, Source } from './types';
+import type { Paging, Ratings, Source, SpotifyPlaylist } from './types';
 import { LS, plural } from './util';
 
 /** What the playlists hold for one song. */
@@ -93,16 +93,26 @@ export function plan(local: Ratings, base: Record<string, Synced>, remote: Map<s
     return p;
 }
 
+/** Each sync playlist's version, from the list of your playlists: usually one request, where asking each would take seven. */
+async function versions(ids: Set<string>): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    let next: string | null = `/me/playlists?limit=${PAGE}`;
+    while (next && out.size < ids.size) {
+        const pg: Paging<SpotifyPlaylist | null> = await api(next);
+        for (const p of pg.items || []) if (p && ids.has(p.id) && p.snapshot_id) out.set(p.id, p.snapshot_id);
+        next = pg.next;
+    }
+    return out;
+}
+
 /** Reads the playlists, using the base for any that haven't changed since the last sync. */
 async function readRemote(lists: Record<ListKey, Source>, base: Base): Promise<{ remote: Map<string, RemoteSong>; snaps: Record<string, string> }> {
     const remote = new Map<string, RemoteSong>();
     const snaps: Record<string, string> = {};
-    // All seven at once: in turn, they'd take seven round trips on every sync.
-    const current = await Promise.all(LISTS.map(({ key }) =>
-        api<{ snapshot_id?: string } | null>(`/playlists/${lists[key].id}`, { query: { fields: 'snapshot_id' } })));
-    for (const [i, { key }] of LISTS.entries()) {
+    const current = await versions(new Set(LISTS.map(l => lists[l.key].id)));
+    for (const { key } of LISTS) {
         const src = lists[key];
-        const snap = current[i]?.snapshot_id;
+        const snap = current.get(src.id);
         let songs: [string, number][];
         if (snap && base.snaps[src.id] === snap) {
             songs = Object.entries(base.songs).filter(([, s]) => (isTag(key) ? !!s[key] : String(s.r) === key)).map(([id]) => [id, 0]);

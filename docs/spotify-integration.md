@@ -17,7 +17,7 @@ The scopes requested are listed in `config.ts`: reading and changing your librar
 `api(path, { method, body, query })` accepts a path or one of Spotify's full `next` page links, and returns parsed JSON (or `null` for empty responses). It handles errors itself:
 
 - **401:** refreshes the token once and retries.
-- **429:** waits for Spotify's `Retry-After` time, at most 30 seconds, and retries.
+- **429:** waits for Spotify's `Retry-After` time, at most 30 seconds, and retries. Browsers can't read that header from Spotify (it isn't exposed to pages), so in practice it backs off 1, 2, 4, 8, 16, then 30 seconds before giving up.
 - **5xx:** retries twice after 700 ms, except for `POST` requests: Spotify often answers 5xx to a request it carried out, and repeating one would queue a song twice, skip two songs or create two playlists.
 - **Other errors:** throws `SpotifyError` with Spotify's message and the HTTP status.
 
