@@ -14,7 +14,7 @@ let clock = Date.now();
 beforeEach(() => {
     fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock);
     vi.useFakeTimers(); vi.setSystemTime(clock += 24 * 3_600_000); // past any pause an earlier test left, kept in memory too
-    localStorage.removeItem(KEY.pausedUntil); localStorage.removeItem(KEY.pauseStep); localStorage.removeItem(KEY.pauseQuota);
+    localStorage.removeItem(KEY.pausedUntil); localStorage.removeItem(KEY.pauseStep); localStorage.removeItem(KEY.pauseQuota); localStorage.removeItem(KEY.pauseFrom);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -93,6 +93,27 @@ describe('api', () => {
         expect(pausedUntil()).toBe(Date.now() + 3_600_000);
         expect(document.querySelector('#toast')?.textContent).toMatch(/quota/);
         await expect(api('/me')).rejects.toThrow(/quota/); // and every call refused during it says so
+    });
+    it('ends the pause when a request sent after the refused one succeeds, but not one sent before it', async () => {
+        let answer!: (r: Response) => void;
+        fetchMock.mockReturnValueOnce(new Promise(ok => { answer = ok; })); // in flight before the 429
+        const early = api('/me');
+        await vi.advanceTimersByTimeAsync(10);
+        fetchMock.mockResolvedValueOnce(res(429, { error: { reason: 'QUOTA_EXCEEDED' } }));
+        await api('/me').catch(() => {});
+        answer(res(200, {}));
+        await early;
+        expect(pausedUntil()).toBe(Date.now() + 3_600_000); // the early success said nothing about the limit
+        // Another tab 429'd on a request sent just before one of ours that then came back fine.
+        localStorage.setItem(KEY.pauseFrom, String(Date.now() - 1));
+        fetchMock.mockResolvedValueOnce(res(200, {}));
+        localStorage.removeItem(KEY.pausedUntil); // ours left before the pause began
+        const late = api('/me');
+        localStorage.setItem(KEY.pausedUntil, String(Date.now() + 3_600_000));
+        expect(await late).toEqual({});
+        expect(pausedUntil()).toBe(0);
+        fetchMock.mockResolvedValueOnce(res(200, { id: 'x' }));
+        expect(await api('/me')).toEqual({ id: 'x' });
     });
     it('starts over at 60 seconds after 15 minutes without a 429', async () => {
         fetchMock.mockResolvedValue(res(429));

@@ -40,6 +40,7 @@ export const KEY = {
     pausedUntil: P + 'pausedUntil',
     pauseStep: P + 'pauseStep',
     pauseQuota: P + 'pauseQuota',
+    pauseFrom: P + 'pauseFrom',
     progress: (sourceId: string) => `${P}prog:${sourceId}`,
     cache: (sourceId: string) => `${P}cache:${sourceId}`
 } as const;
