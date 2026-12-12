@@ -4,7 +4,7 @@
  * so reloading the page restores the original test library (ratings are kept).
  *
  * Add `?chaos` to the page address to make about 1 in 8 requests fail with
- * a 429 or 503, to test retry handling.
+ * a 429 or 503, to test error handling: a 429 pauses every request for a second (its Retry-After).
  */
 import { API, MOCK_DEVICE } from '../config';
 import type { SpotifyTrack } from '../types';

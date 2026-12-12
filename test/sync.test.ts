@@ -173,6 +173,24 @@ describe('sync', () => {
         expect(vi.mocked(api).mock.calls.some(([p, o]) => p.includes('/users/') || o?.method === 'POST')).toBe(false);
         expect(S.sources.filter(s => s.name.startsWith('Cullture'))).toHaveLength(7);
     });
+    it('queues one sync behind a running one, shared by every caller meanwhile, which sends changes made during the first', async () => {
+        S.ratings = { a: { r: 3, t: 1 } };
+        const fake = spotify();
+        const real = vi.mocked(api).getMockImplementation()!;
+        let open!: () => void;
+        const gate = new Promise<void>(r => { open = r; });
+        vi.mocked(api).mockImplementation(async (p, o) => { if (o?.method === 'POST') await gate; return real(p, o); });
+        const first = sync();
+        await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some(([, o]) => o?.method === 'POST')).toBe(true));
+        S.ratings.b = { r: 4, t: 2 }; // rated while the first sync is uploading
+        const second = sync(), third = sync();
+        expect(third).toBe(second);
+        open();
+        expect(await first).toEqual({ pulled: 0, pushed: 1 });
+        expect(await second).toEqual({ pulled: 0, pushed: 1 });
+        expect(vi.mocked(api).mock.calls.filter(([p]) => p.startsWith('/me/playlists'))).toHaveLength(2);
+        expect(fake.lists.get('p3')!.items.map(([id]) => id)).toEqual(['b']);
+    });
     it('keeps the ratings it brought in when sending fails, and tries again next time', async () => {
         S.ratings = { a: { r: 3, t: 1 } };
         const fake = spotify({ 5: [['b', '2026-01-01T00:00:00Z']] });

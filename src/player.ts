@@ -58,9 +58,9 @@ let queueSeenFor: string | null = null;
  * The song Spotify will play next, or null if it isn't in the open list. Read from Spotify's
  * queue; if that can't be read, it's taken to be the song Cullture last queued.
  */
-async function upNext(): Promise<string | null> {
+async function upNext(urgent = false): Promise<string | null> {
     try {
-        const res = await api<{ queue?: SpotifyTrack[] } | null>('/me/player/queue');
+        const res = await api<{ queue?: SpotifyTrack[] } | null>('/me/player/queue', { urgent });
         if (!res?.queue) return S.spotifyQueued;
         const t = res.queue[0];
         return (t && matchSong({ id: t.id, uri: t.uri, linked: t.linked_from?.id, name: t.name, artists: (t.artists ?? []).map(a => a.name).join(', ') })) ?? null;
@@ -112,7 +112,8 @@ export function dispatch(event: PlaybackEvent): void {
     for (const fx of effects) run(fx);
     // Spotify has started the song we asked for. Setting repeat again: starting a song can reset it,
     // and Spotify doesn't promise to handle the two requests in the order they were sent.
-    if (before.expect && !after.expect && after.cur === before.expect.id && playlistContext() && S.deviceId) void syncRepeat(S.deviceId);
+    // Not after a failure, which also clears `expect`.
+    if (before.expect && !after.expect && after.cur === before.expect.id && after.mode !== 'idle' && playlistContext() && S.deviceId) void syncRepeat(S.deviceId);
     if (playlistContext()) followQueue(before, after);
     if (after !== before) {
         if (after.cur !== before.cur) {
@@ -130,6 +131,7 @@ let sending: Promise<void> = Promise.resolve();
 const send = (f: () => Promise<void>) => { sending = sending.then(f).catch(console.error); };
 
 function run(fx: Effect): void {
+    if (fx.kind === 'play' || fx.kind === 'pause' || fx.kind === 'resume' || fx.kind === 'seek') lastPoll = 0; // check it took at the next tick
     switch (fx.kind) {
         case 'play': { const n = ++plays; send(() => sendPlay(fx.id, fx.alone, fx.position, () => n !== plays)); break; }
         case 'pause': send(() => control(() => S.sdk!.pause(), '/me/player/pause')); break;
@@ -157,13 +159,15 @@ async function sendPlay(id: string, alone: boolean, positionMs: number, stale: (
     const body = ctx ? { context_uri: ctx, offset: { uri: uris[0] } } : { uris };
     // The song is next in Spotify's queue: skip to it, so it isn't left there to play again.
     // Not while Spotify is repeating a song for "wait for a rating": nothing is queued then.
-    const skip = !!ctx && !positionMs && !S.opts.waitForRating && id === await upNext();
+    const skip = !!ctx && !positionMs && !S.opts.waitForRating && id === await upNext(true); // for a button press: not held back by the request budget
     if (stale()) return;
     try {
         // Forgotten only once the skip worked: after a failed one it's still queued, and pressing play skips to it again.
         if (skip) { await api('/me/player/next', { method: 'POST', query: { device_id: device }, urgent: true }); S.spotifyQueued = null; }
         else await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body: { ...body, position_ms: Math.round(positionMs) }, urgent: true });
-        if (ctx) await syncRepeat(device);
+        // Set again once Spotify confirms the song (dispatch). Also now when waiting for ratings: a phone
+        // locked right after pressing play can't confirm, and without repeat Spotify would move on.
+        if (ctx && S.opts.waitForRating) await syncRepeat(device);
     } catch (e) {
         if (stale()) return;
         const s = statusOf(e);
@@ -386,7 +390,7 @@ async function findDevice(): Promise<string | null> {
     if (S.deviceId) return S.deviceId;
     // The browser player has dropped out and reconnects by itself; don't start playing on some other device meanwhile.
     if (S.sdk) return null;
-    const res = await api<{ devices?: SpotifyDevice[] } | null>('/me/player/devices');
+    const res = await api<{ devices?: SpotifyDevice[] } | null>('/me/player/devices', { urgent: true }); // only on a button press
     // Skip browser players from other tabs (e.g. a laptop): they'd play silently somewhere else.
     const usable = (res?.devices ?? []).filter(d => d.id && !d.is_restricted && d.name !== SDK_NAME);
     const d = usable.find(x => x.is_active) ?? usable.find(x => x.type === 'Smartphone') ?? usable[0];
@@ -399,16 +403,37 @@ async function findDevice(): Promise<string | null> {
 
 /** Spotify doesn't push state for other devices, so check on it every few seconds (and now). */
 export function followSpotify(): void {
-    if (!S.pollTimer) S.pollTimer = window.setInterval(poll, 2500);
-    void poll();
+    if (!S.pollTimer) S.pollTimer = window.setInterval(() => void poll(), 2500);
+    void poll(true);
 }
 
 /** A check is on its way. On a slow connection they'd pile up, and an older answer could arrive after a newer one. */
 let polling = false;
+/** When the last check was sent; 0 makes the next tick check. */
+let lastPoll = 0;
 
-async function poll(): Promise<void> {
-    if (document.hidden || polling) return;
+/** Under this much song left, check every tick: Spotify moving on by itself must be seen within followQueue's 6 s `atEnd` window. */
+const NEAR_END_MS = 8000;
+/** Mid-song, only to notice changes made in the Spotify app; the app's clock keeps the seek bar moving. */
+const PLAYING_GAP_MS = 15000;
+/** Idle, paused or finished: nothing is expected to change unless done in the Spotify app. */
+const IDLE_GAP_MS = 30000;
+
+/** How long to leave between checks, from what's playing now. */
+function pollGap(): number {
+    const { mode, dur, expect } = S.pb;
+    if (expect) return 0; // a requested song is starting: confirm it, or say it didn't start, without delay
+    if (mode !== 'playing') return IDLE_GAP_MS;
+    return !dur || dur - curPos() < NEAR_END_MS ? 0 : PLAYING_GAP_MS;
+}
+
+/** `force` checks now whatever the gap (on start, and on returning to the tab). */
+async function poll(force = false): Promise<void> {
+    // The browser player pushes its own state (player_state_changed).
+    if (S.sdk || document.hidden || polling) return;
+    if (!force && Date.now() - lastPoll < pollGap()) return;
     polling = true;
+    lastPoll = Date.now();
     try {
         // market=from_token makes Spotify say when it has swapped in another copy of a song
         const st = await api<SpotifyPlaybackState | null>('/me/player', { query: { market: 'from_token' } });

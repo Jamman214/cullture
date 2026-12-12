@@ -1,14 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/auth', () => ({ getToken: vi.fn(async (force?: boolean) => (force ? 'fresh-token' : 'token')) }));
-import { SpotifyError, api, messageOf, statusOf } from '../src/api';
+import { SpotifyError, api, messageOf, pausedUntil, statusOf } from '../src/api';
 import { getToken } from '../src/auth';
+import { KEY } from '../src/config';
 
 const res = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
+// The request budget lives in the module for the whole file: move the fake clock well past it for each test.
+let clock = Date.now();
+beforeEach(() => {
+    fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers(); vi.setSystemTime(clock += 24 * 3_600_000); // past any pause an earlier test left, kept in memory too
+    localStorage.removeItem(KEY.pausedUntil); localStorage.removeItem(KEY.pauseStep);
+});
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('api', () => {
@@ -46,47 +53,76 @@ describe('api', () => {
         await expect(api('/me')).rejects.toMatchObject({ status: 401 });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
-    it("waits as long as Spotify asks after a 429, then retries", async () => {
-        vi.useFakeTimers();
-        fetchMock.mockResolvedValueOnce(res(429, undefined, { 'Retry-After': '3' })).mockResolvedValueOnce(res(200, { ok: 1 }));
-        const call = api('/me');
-        await vi.advanceTimersByTimeAsync(2_900);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(200);
-        expect(await call).toEqual({ ok: 1 });
-    });
-    it("backs off 2, 4, 8… seconds after 429s whose Retry-After it can't read", async () => {
-        vi.useFakeTimers();
-        fetchMock.mockResolvedValueOnce(res(429, undefined, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }))
-            .mockResolvedValueOnce(res(429)).mockResolvedValueOnce(res(200, { ok: 1 }));
-        const call = api('/me');
-        await vi.advanceTimersByTimeAsync(1_900);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(200);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        await vi.advanceTimersByTimeAsync(3_700);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        await vi.advanceTimersByTimeAsync(200);
-        expect(await call).toEqual({ ok: 1 });
-    });
-    it('gives up after six 429s without a pointless last wait', async () => {
-        vi.useFakeTimers();
+    it('pauses every request after a 429, without retrying, and says until when', async () => {
         fetchMock.mockResolvedValue(res(429));
-        const call = api('/me').catch((e: unknown) => e as Error);
-        await vi.advanceTimersByTimeAsync(2_000 + 4_000 + 8_000 + 16_000 + 30_000);
-        expect(fetchMock).toHaveBeenCalledTimes(6);
-        expect((await call).message).toMatch(/rate-limiting/);
+        const err = (await api('/me').catch((e: unknown) => e)) as SpotifyError;
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(err).toBeInstanceOf(SpotifyError);
+        expect(err.status).toBe(429);
+        expect(err.message).toMatch(/paused talking to it until \d/);
+        expect(pausedUntil()).toBe(Date.now() + 60_000);
+        expect(document.querySelector('#toast')!.textContent).toBe(err.message);
     });
-    it('retries a button press once on 429s, then fails instead of acting a minute later', async () => {
-        vi.useFakeTimers();
+    it('refuses calls during the pause without sending them, even urgent ones', async () => {
+        fetchMock.mockResolvedValueOnce(res(429));
+        await api('/me').catch(() => {});
+        fetchMock.mockResolvedValue(res(200, {}));
+        await expect(api('/me', { urgent: true })).rejects.toMatchObject({ status: 429 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(await api('/me')).toEqual({});
+    });
+    it('honours a pause started by another tab', async () => {
+        localStorage.setItem(KEY.pausedUntil, String(Date.now() + 5_000));
+        await expect(api('/me')).rejects.toMatchObject({ status: 429 });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+    it("pauses 60 seconds, then 120, after 429s whose Retry-After it can't read, even with a success between", async () => {
+        fetchMock.mockResolvedValue(res(429, undefined, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }));
+        await api('/me').catch(() => {});
+        expect(pausedUntil()).toBe(Date.now() + 60_000);
+        await vi.advanceTimersByTimeAsync(60_000);
+        fetchMock.mockResolvedValueOnce(res(200, {}));
+        await api('/me');
+        await api('/me').catch(() => {});
+        expect(pausedUntil()).toBe(Date.now() + 120_000);
+    });
+    it('starts over at 60 seconds after 15 minutes without a 429', async () => {
         fetchMock.mockResolvedValue(res(429));
-        const call = api('/me/player/next', { method: 'POST', urgent: true }).catch((e: unknown) => e as Error);
-        await vi.advanceTimersByTimeAsync(2_000);
-        expect((await call).message).toMatch(/rate-limiting/);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        await api('/me').catch(() => {});
+        await vi.advanceTimersByTimeAsync(60_000 + 15 * 60_000 + 1);
+        await api('/me').catch(() => {});
+        expect(pausedUntil()).toBe(Date.now() + 60_000);
+    });
+    it("still pauses when localStorage can't be written", async () => {
+        const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+        fetchMock.mockResolvedValue(res(429));
+        await api('/me').catch(() => {});
+        set.mockRestore();
+        await expect(api('/me')).rejects.toMatchObject({ status: 429 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it('pauses as long as a readable Retry-After asks, however long', async () => {
+        fetchMock.mockResolvedValue(res(429, undefined, { 'Retry-After': '64800' }));
+        await api('/me').catch(() => {});
+        expect(pausedUntil()).toBe(Date.now() + 64_800_000);
+    });
+    it('sends at most 20 requests per 30 seconds, but never holds up a button press', async () => {
+        fetchMock.mockImplementation(async () => res(200, {}));
+        for (let i = 0; i < 20; i++) await api('/me');
+        await vi.advanceTimersByTimeAsync(10_000);
+        const late = api('/me');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledTimes(20);
+        await api('/me/player/next', { method: 'POST', urgent: true });
+        expect(fetchMock).toHaveBeenCalledTimes(21);
+        await vi.advanceTimersByTimeAsync(19_900);
+        expect(fetchMock).toHaveBeenCalledTimes(21);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(await late).toEqual({});
+        expect(fetchMock).toHaveBeenCalledTimes(22);
     });
     it('retries a server error twice before giving up', async () => {
-        vi.useFakeTimers();
         fetchMock.mockResolvedValue(res(503, { error: { message: 'Busy' } }));
         const call = api('/me').catch((e: unknown) => e as SpotifyError);
         await vi.advanceTimersByTimeAsync(2_000);

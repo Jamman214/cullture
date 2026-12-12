@@ -184,16 +184,29 @@ async function run(): Promise<{ pulled: number; pushed: number }> {
 }
 
 let chain: Promise<unknown> = Promise.resolve();
+/** The sync queued behind the running one, not started yet: later callers share it rather than queue more. */
+let waiting: Promise<{ pulled: number; pushed: number }> | undefined;
 let lastError = '';
 /** Syncs now, after any sync already running. Reports failures, but the same one only once in a row. */
 export function sync(): Promise<{ pulled: number; pushed: number }> {
-    const next = chain.then(run).then(res => { lastError = ''; return res; }, (e: unknown) => {
+    if (waiting) return waiting;
+    const next = chain.then(async () => {
+        waiting = undefined;
+        // One sync at a time across tabs too, or two syncing from the same base both add the same songs.
+        // Not waiting for the lock: another tab's sync may sit on its "Clear N songs?" question for ever. Try again shortly.
+        if (!navigator.locks) return run();
+        return await navigator.locks.request('cullture-sync', { ifAvailable: true }, lock => {
+            if (lock) return run();
+            syncSoon();
+            return { pulled: 0, pushed: 0 };
+        });
+    }).then(res => { lastError = ''; return res; }, (e: unknown) => {
         const msg = 'Couldn\'t sync ratings with Spotify: ' + messageOf(e);
         if (msg !== lastError) toast(msg);
         lastError = msg;
         return { pulled: 0, pushed: 0 };
     });
-    chain = next;
+    chain = waiting = next;
     return next;
 }
 

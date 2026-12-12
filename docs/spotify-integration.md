@@ -17,11 +17,10 @@ The scopes requested are listed in `config.ts`: reading and changing your librar
 `api(path, { method, body, query })` accepts a path or one of Spotify's full `next` page links, and returns parsed JSON (or `null` for empty responses). It handles errors itself:
 
 - **401:** refreshes the token once and retries.
-- **429:** waits for Spotify's `Retry-After` time, at most 30 seconds, and retries. Browsers can't read that header from Spotify (it isn't exposed to pages), so in practice it backs off 2, 4, 8, 16, then 30 seconds before giving up. Play, pause, seek and skip retry only once, after 2 seconds: acting on a button press a minute late is worse than an error. They also go to Spotify one at a time, in the order pressed, and a play is dropped if a newer one was asked for meanwhile.
+- **429:** stops at once, without retrying, and pauses every request from every open tab (the end time is kept in localStorage). Calls made during the pause fail straight away with a 429 `SpotifyError` saying until when, without reaching Spotify, and a toast says so when the pause starts. The pause lasts as long as Spotify's `Retry-After` asks, however long; browsers usually can't read that header (Spotify doesn't expose it to pages), so otherwise it is 60 seconds, doubling with each further 429 up to an hour, and back to 60 seconds only after 15 minutes without a 429 (a success in between doesn't reset it). A 429 from the sign-in refresh starts the pause too. Spotify locks out apps that keep sending requests while limited, for many hours. Play, pause, seek and skip also go to Spotify one at a time, in the order pressed, and a play is dropped if a newer one was asked for meanwhile.
+- **Request budget:** each tab sends at most 20 requests in any 30 seconds; further calls wait for a free slot. Button presses (`urgent`), and the device and queue checks a play makes first, never wait, but still count. Held keys don't repeat: each repeat would be another request.
 - **5xx:** retries twice after 700 ms, except for `POST` requests: Spotify often answers 5xx to a request it carried out, and repeating one would queue a song twice, skip two songs or create two playlists.
 - **Other errors:** throws `SpotifyError` with Spotify's message and the HTTP status.
-
-It gives up after six attempts in total.
 
 ## Endpoints used
 

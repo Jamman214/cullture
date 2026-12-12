@@ -225,6 +225,73 @@ describe('playing through the Spotify app (no browser player, as on phones)', ()
             expect(S.pb.cur).toBeNull();
         });
     });
+    describe('how often it checks on Spotify', () => {
+        const polls = () => vi.mocked(api).mock.calls.filter(c => c[0] === '/me/player').length;
+        /** Spotify answers every check with song c playing at `pos` ms. */
+        const playingAt = (pos: number) => vi.mocked(api).mockImplementation(async path => path === '/me/player'
+            ? { is_playing: true, progress_ms: pos, device: { id: 'test-device' }, item: { id: 'c', uri: 'spotify:track:c', duration_ms: 200_000 } }
+            : null);
+        beforeEach(() => { vi.useFakeTimers(); });
+        afterEach(() => { clearInterval(S.pollTimer!); S.pollTimer = null; vi.mocked(api).mockImplementation(async () => null); });
+
+        it('while nothing plays, checks once every 30 s', async () => {
+            followSpotify();
+            await vi.advanceTimersByTimeAsync(27_500);
+            expect(polls()).toBe(1);
+            await vi.advanceTimersByTimeAsync(2500);
+            expect(polls()).toBe(2);
+        });
+        it('mid-song, checks every 15 s; near the end, every tick', async () => {
+            playingAt(5000);
+            followSpotify();
+            await vi.advanceTimersByTimeAsync(12_500);
+            expect(polls()).toBe(1);
+            await vi.advanceTimersByTimeAsync(2500);
+            expect(polls()).toBe(2);
+            playingAt(195_000);
+            await vi.advanceTimersByTimeAsync(15_000);
+            vi.mocked(api).mockClear();
+            await vi.advanceTimersByTimeAsync(7500);
+            expect(polls()).toBe(3);
+        });
+        it('checks at once when asked (start, returning to the tab), whatever the gap', async () => {
+            followSpotify();
+            await vi.advanceTimersByTimeAsync(0);
+            followSpotify();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(polls()).toBe(2);
+        });
+        it('checks at the next tick after a command, then every tick until a requested song starts', async () => {
+            playingAt(5000);
+            followSpotify();
+            await vi.advanceTimersByTimeAsync(0);
+            dispatch({ type: 'toggle' }); // pause
+            await vi.advanceTimersByTimeAsync(2500);
+            expect(polls()).toBe(2);
+            vi.mocked(api).mockImplementation(async () => null);
+            await playSong('a'); // Spotify never reports it
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(polls()).toBe(4);
+        });
+        it("doesn't check while the browser player is in use (it reports by itself)", async () => {
+            S.sdk = {} as Spotify.Player;
+            followSpotify();
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(polls()).toBe(0);
+        });
+    });
+    it('sets repeat once per started song, when Spotify reports it started', async () => {
+        S.deviceId = 'ph';
+        await playSong('b');
+        const repeats = () => vi.mocked(api).mock.calls.filter(c => c[0] === '/me/player/repeat').length;
+        await vi.waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith('/me/player/play', expect.anything()));
+        expect(repeats()).toBe(0);
+        dispatch({ type: 'spotify', id: 'b', paused: false, pos: 0, dur: 200_000 });
+        await vi.waitFor(() => expect(repeats()).toBe(1));
+        dispatch({ type: 'spotify', id: 'b', paused: false, pos: 1000, dur: 200_000 });
+        await new Promise(r => setTimeout(r, 20));
+        expect(repeats()).toBe(1);
+    });
     it('sets repeat again once Spotify reports the new song started, in case starting it reset repeat', async () => {
         S.deviceId = 'ph';
         S.opts.waitForRating = true;
@@ -246,6 +313,7 @@ describe('playing through the Spotify app (no browser player, as on phones)', ()
         S.deviceId = 'ph';
         S.opts.waitForRating = wait;
         await playSong('b');
+        dispatch({ type: 'spotify', id: 'b', paused: false, pos: 0, dur: 200_000 });
         await vi.waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith('/me/player/repeat', expect.objectContaining({ query: { state, device_id: 'ph' } })));
     });
     const devices = (...list: object[]) => vi.mocked(api).mockImplementation(async path =>
@@ -281,6 +349,7 @@ describe('playing through the Spotify app (no browser player, as on phones)', ()
         await playSong('a');
         await vi.waitFor(() => expect(S.deviceId).toBeNull());
         expect(document.querySelector('#toast')?.textContent).toMatch(/Couldn.t reach the Spotify app/);
+        expect(vi.mocked(api)).not.toHaveBeenCalledWith('/me/player/repeat', expect.anything());
     });
 });
 

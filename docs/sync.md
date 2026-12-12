@@ -17,7 +17,7 @@ The playlists are Cullture's store: you can listen to them, but editing them by 
 - 5 seconds after you last changed a rating or tag here, so a burst of ratings goes up together.
 - 5 seconds after you come back to the tab.
 
-Only one sync runs at a time. A failure shows a notification (the same one only once in a row) and the next sync tries again.
+Only one sync runs at a time, across tabs too (a Web Lock), so two tabs never upload the same songs from the same base. A tab that finds another syncing tries again 5 seconds later rather than waiting, since the other may be held on its "Clear N songs?" question. Asking for a sync while one runs queues one more, which everyone asking meanwhile shares, so syncs never pile up. A failure shows a notification (the same one only once in a row) and the next sync tries again.
 
 ## How it decides
 

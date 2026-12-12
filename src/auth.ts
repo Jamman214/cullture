@@ -1,3 +1,4 @@
+import { pause } from './api';
 import { ACCOUNTS, BUILT_IN_ID, KEY, MOCK, REDIRECT, SCOPES } from './config';
 import { LS } from './util';
 
@@ -110,7 +111,8 @@ export async function getToken(force = false): Promise<string> {
             // Another tab refreshed first, which used up this refresh token: use the token it saved.
             if (LS.get<StoredToken | null>(KEY.token, null)?.refresh !== t.refresh) return;
             // Spotify being busy isn't a sign-out; only a refused refresh token is.
-            if (r.status >= 500 || r.status === 429) throw new Error('Spotify sign-in is busy. Try again in a moment.');
+            if (r.status === 429) throw pause(r.headers.get('Retry-After')); // or every request would try another refresh
+            if (r.status >= 500) throw new Error('Spotify sign-in is busy. Try again in a moment.');
             LS.del(KEY.token);
             throw new SignedOutError('Your Spotify session expired. Connect again.');
         }

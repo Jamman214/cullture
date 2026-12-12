@@ -301,7 +301,8 @@ function bindDialogs(): void {
 
 function bindKeys(): void {
     document.addEventListener('keydown', e => {
-        if ($('#work').hidden || document.querySelector('dialog[open]')) return;
+        // Held keys repeat ~30 times a second: each a seek, a rating or a play sent to Spotify.
+        if (e.repeat || $('#work').hidden || document.querySelector('dialog[open]')) return;
         const t = e.target as HTMLElement;
         if (t.matches('input[type=search],input[type=text],select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === '/') { e.preventDefault(); $('#q').focus(); return; }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pausedUntil } from '../src/api';
 import { SignedOutError, getToken, handleRedirect, hasToken } from '../src/auth';
 import { KEY } from '../src/config';
 
@@ -12,6 +13,13 @@ describe('refreshing the sign-in', () => {
         refreshAnswers(503);
         await expect(getToken()).rejects.not.toBeInstanceOf(SignedOutError);
         expect(hasToken()).toBe(true);
+    });
+    it('pauses every request, and stays signed in, when the refresh is rate-limited', async () => {
+        localStorage.setItem(KEY.token, JSON.stringify(expired));
+        refreshAnswers(429);
+        await expect(getToken()).rejects.toMatchObject({ status: 429 });
+        expect(hasToken()).toBe(true);
+        expect(pausedUntil()).toBeGreaterThan(Date.now());
     });
     it('signs out when Spotify refuses the refresh token', async () => {
         localStorage.setItem(KEY.token, JSON.stringify(expired));

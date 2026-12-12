@@ -1,6 +1,7 @@
-import { API } from './config';
+import { API, KEY } from './config';
 import { getToken } from './auth';
-import { sleep } from './util';
+import { toast } from './toast';
+import { LS, sleep } from './util';
 
 export class SpotifyError extends Error {
     constructor(message: string, readonly status: number) { super(message); }
@@ -10,13 +11,62 @@ interface ApiOpts {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: unknown;
     query?: Record<string, string | number>;
-    /** A button press: on 429 retry once, after 2 seconds, then fail: a play or skip landing a minute later is worse than an error. */
+    /** A button press: never waits for the request budget, since a play or skip landing late is worse than one extra request. */
     urgent?: boolean;
+}
+
+// Spotify counts requests over a rolling 30 s window; 20 per tab keeps a couple of open tabs well under it.
+const BUDGET = 20;
+const WINDOW = 30_000;
+const sent: number[] = [];
+/** After this long without a 429, the next pause starts short again. */
+const CALM = 15 * 60_000;
+/** This tab's copy of the pause, in case localStorage can't be written (full, or blocked). */
+let memUntil = 0;
+const lastUntil = () => Math.max(memUntil, LS.get(KEY.pausedUntil, 0));
+
+/** When the pause after a 429 ends, or 0. Kept in localStorage so every open tab stops together. */
+export const pausedUntil = (): number => { const t = lastUntil(); return t > Date.now() ? t : 0; };
+
+const pausedError = (until: number) => new SpotifyError(
+    `Spotify is limiting requests. Cullture has paused talking to it until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`, 429);
+
+/** Waits for a free slot in this tab's budget and claims it; throws instead while requests are paused. */
+async function slot(urgent?: boolean): Promise<void> {
+    for (;;) {
+        const until = pausedUntil();
+        if (until) throw pausedError(until);
+        const now = Date.now();
+        if (sent.at(-1)! > now) sent.length = 0; // the clock was set back: waiting for it would stall requests for as long
+        while (sent.length && sent[0] <= now - WINDOW) sent.shift();
+        if (urgent || sent.length < BUDGET) { sent.push(now); return; }
+        await sleep(sent[0] + WINDOW - now);
+    }
+}
+
+/** Starts or extends the shared pause after a 429 and returns the error to throw. */
+export function pause(retryAfter: string | null): SpotifyError {
+    const existing = pausedUntil();
+    // Browsers usually can't read Retry-After (Spotify doesn't expose it), and it may be an HTTP date.
+    const secs = Number(retryAfter);
+    const readable = Number.isFinite(secs) && secs > 0;
+    // Other requests already in flight when the pause began: don't escalate or toast again for each.
+    if (existing && !readable) return pausedError(existing);
+    // Not reset by a success: one request getting through between 429s would keep every pause at a minute.
+    const step = Date.now() - lastUntil() > CALM ? 0 : LS.get(KEY.pauseStep, 0);
+    const until = Math.max(existing, Date.now() + (readable ? secs : Math.min(60 * 2 ** step, 3600)) * 1000);
+    LS.set(KEY.pauseStep, Math.min(step + 1, 6));
+    LS.set(KEY.pausedUntil, until);
+    memUntil = until;
+    const err = pausedError(until);
+    if (until > existing) toast(err.message);
+    return err;
 }
 
 /**
  * Calls the Spotify Web API. Accepts a path ("/me") or a full URL (Spotify's `next` links).
- * Refreshes the token once on 401, waits on 429, retries brief 5xx errors (except POST, which isn't safe to repeat).
+ * Refreshes the token once on 401, retries brief 5xx errors (except POST, which isn't safe to repeat).
+ * A 429 pauses every request from every tab (see pause): hammering a limited app gets it locked out for hours.
  */
 export async function api<T = unknown>(path: string, { method = 'GET', body, query, urgent }: ApiOpts = {}): Promise<T> {
     let url = path.startsWith('http') ? path : API + path;
@@ -27,6 +77,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
     let refreshed = false;
     let force = false;
     for (let i = 0; i < 6; i++) {
+        await slot(urgent);
         const tok = await getToken(force);
         force = false;
         const payload = body === undefined ? undefined : JSON.stringify(body);
@@ -39,13 +90,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
                 headers: { Authorization: 'Bearer ' + tok, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }
             });
         if (r.status === 401 && !refreshed) { refreshed = force = true; continue; }
-        if (r.status === 429) {
-            if (i === 5 || (urgent && i === 1)) break; // no point waiting when there's no try after it
-            // Browsers can't read Retry-After (Spotify doesn't expose it), and it may be an HTTP date: then back off 2, 4, 8… seconds.
-            const wait = Number(r.headers.get('Retry-After'));
-            await sleep(Math.min(Number.isFinite(wait) && wait > 0 ? wait : 2 ** (i + 1), 30) * 1000);
-            continue;
-        }
+        if (r.status === 429) throw pause(r.headers.get('Retry-After'));
         // Not POST: Spotify often answers 5xx to a request it carried out, and a repeat would queue or skip twice.
         if (r.status >= 500 && i < 2 && method !== 'POST') { await sleep(700); continue; }
         if (!r.ok) {
@@ -56,7 +101,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
         const txt = await r.text();
         try { return (txt ? JSON.parse(txt) : null) as T; } catch { return null as T; }
     }
-    throw new Error('Spotify is rate-limiting requests. Wait a minute and try again.');
+    throw new Error('Spotify kept failing. Wait a minute and try again.');
 }
 
 export const statusOf = (e: unknown): number | undefined => (e instanceof SpotifyError ? e.status : undefined);
