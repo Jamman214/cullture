@@ -193,7 +193,8 @@ function advance(s: Playback, c: Context): Result {
     if (id) return start(id, 0, c);
     return [
         s.mode === 'waiting' ? { ...s, mode: 'ended' } : s,
-        [{ kind: 'toast', text: 'End of the list. Everything shown here is rated.' }]
+        // Only from no song (Resume) does finding nothing mean everything is rated; from a song it's just the last one.
+        [{ kind: 'toast', text: s.cur ? 'End of the list.' : 'End of the list. Everything shown here is rated.' }]
     ];
 }
 
@@ -236,6 +237,8 @@ function report(s: Playback, e: Extract<PlaybackEvent, { type: 'spotify' }>, c: 
     // By the app's clock the song is over, but Spotify is repeating it (the app was frozen in the background).
     // Or it has just started repeating, a moment before the app's clock (which runs behind Spotify) got to the end.
     if (!e.paused && sameSong && endsNow(s2, c, e.pos < REPORT_MARGIN ? REPORT_MARGIN : END_MARGIN)) return ended(s2, c);
+    // Waiting for a rating, Spotify moved on by itself (repeat didn't take) just before the app's clock reached the end: still wait.
+    if (!sameSong && c.waitForRating && s.cur && !c.isRated(s.cur) && endsNow(s2, c, REPORT_MARGIN)) return ended(s2, c);
 
     // After a failure, stay stopped until something actually plays.
     if (s.mode === 'idle' && s.cur && e.paused) return [s2, []];

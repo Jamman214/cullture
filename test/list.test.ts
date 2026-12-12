@@ -102,6 +102,21 @@ describe('resumeTarget', () => {
         S.filter.sort = 'title'; computeView();
         expect(resumeTarget()?.id).toBe('b');
     });
+    it('looks past the filters when they hide every unrated song', () => {
+        setRating(['a'], 5);
+        S.filter.ratings = new Set(['5']); computeView();
+        expect(resumeTarget()?.id).toBe('b');
+    });
+});
+
+describe('the selection and the filters', () => {
+    it('drops selected songs the filters now hide, so group actions only touch songs you can see', () => {
+        setRating(['a'], 5);
+        S.sel = new Set(['a', 'b']);
+        S.filter.ratings = new Set(['5']);
+        renderList();
+        expect([...S.sel]).toEqual(['a']);
+    });
 });
 
 describe('selecting by clicking rows', () => {

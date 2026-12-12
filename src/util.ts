@@ -54,7 +54,7 @@ export const PAUSE_PATH = '<path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-
 export function starsHtml(r: number, big = false): string {
     let h = '';
     for (let n = 5; n >= 1; n--) {
-        h += `<button class="star${r >= n ? ' on' : ''}" data-v="${n}" aria-label="Rate ${plural(n, 'star')}">${STAR}${big ? `<kbd>${n}</kbd>` : ''}</button>`;
+        h += `<button class="star${r >= n ? ' on' : ''}" data-v="${n}" aria-label="Rate ${plural(n, 'star')}" aria-pressed="${r === n}">${STAR}${big ? `<kbd>${n}</kbd>` : ''}</button>`;
     }
     return h;
 }

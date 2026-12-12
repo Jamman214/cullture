@@ -4,7 +4,7 @@ vi.mock('../src/api', async importOriginal => ({ ...(await importOriginal<typeof
 import { api } from '../src/api';
 import { KEY } from '../src/config';
 import { S, rOf } from '../src/state';
-import { LISTS, type RemoteSong, createLists, plan, sync } from '../src/sync';
+import { LISTS, type RemoteSong, createLists, plan, setupSync, sync } from '../src/sync';
 import type { Ratings } from '../src/types';
 import { reset } from './helpers';
 
@@ -95,7 +95,7 @@ function spotify(start: Record<string, [string, string][]> = {}) {
         l.v++;
         return { snapshot_id: `v${l.v}` } as never;
     });
-    const itemReads = () => vi.mocked(api).mock.calls.filter(([p, o]) => p.endsWith('/items') && !o?.method).length;
+    const itemReads = () => vi.mocked(api).mock.calls.filter(([p, o]) => p.includes('/items') && !o?.method).length;
     return { lists, writes, itemReads };
 }
 
@@ -190,6 +190,26 @@ describe('sync', () => {
         expect(await second).toEqual({ pulled: 0, pushed: 1 });
         expect(vi.mocked(api).mock.calls.filter(([p]) => p.startsWith('/me/playlists'))).toHaveLength(2);
         expect(fake.lists.get('p3')!.items.map(([id]) => id)).toEqual(['b']);
+    });
+    it('"Sync ratings with Spotify" asked during a sync forgets that sync too, and reads every playlist afresh', async () => {
+        S.me = { id: 'me' };
+        S.ratings = { a: { r: 3, t: 1 } };
+        const fake = spotify();
+        const real = vi.mocked(api).getMockImplementation()!;
+        let open!: () => void;
+        const gate = new Promise<void>(r => { open = r; });
+        vi.mocked(api).mockImplementation(async (p, o) => { if (o?.method === 'POST') await gate; return real(p, o); });
+        const running = sync();
+        await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some(([, o]) => o?.method === 'POST')).toBe(true));
+        const setup = setupSync();
+        await vi.waitFor(() => expect(document.querySelector<HTMLDialogElement>('#confirmDlg')!.open).toBe(true));
+        document.querySelector<HTMLButtonElement>('#cfYes')!.click();
+        await vi.waitFor(() => expect(document.querySelector('#toast')?.textContent).toMatch(/Syncing ratings/));
+        open();
+        await running;
+        await setup;
+        // 7 for the first sync; 7 again for the fresh one, which would read none had the first's base been kept.
+        expect(fake.itemReads()).toBe(14);
     });
     it('keeps the ratings it brought in when sending fails, and tries again next time', async () => {
         S.ratings = { a: { r: 3, t: 1 } };

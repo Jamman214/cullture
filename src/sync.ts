@@ -118,7 +118,7 @@ async function readRemote(lists: Record<ListKey, Source>, base: Base): Promise<{
             songs = Object.entries(base.songs).filter(([, s]) => (isTag(key) ? !!s[key] : String(s.r) === key)).map(([id]) => [id, 0]);
             snaps[src.id] = snap;
         } else {
-            songs = (await getTracks(src)).map(t => [t.id, Date.parse(t.added) || 0]);
+            songs = (await getTracks(src, undefined, snap)).map(t => [t.id, Date.parse(t.added) || 0]);
             if (src.snapshot) snaps[src.id] = src.snapshot;
         }
         for (const [id, at] of songs) {
@@ -134,9 +134,14 @@ async function readRemote(lists: Record<ListKey, Source>, base: Base): Promise<{
     return { remote, snaps };
 }
 
-async function run(): Promise<{ pulled: number; pushed: number }> {
+/** Set by "Sync ratings with Spotify…": the next sync that runs forgets the last one first (see setupSync). */
+let fresh = false;
+
+async function run(): Promise<SyncResult> {
     const lists = Object.fromEntries(LISTS.map(l => [l.key, syncList(l.key)])) as Record<ListKey, Source | undefined>;
     if (Object.values(lists).some(s => !s)) return { pulled: 0, pushed: 0 };
+    // Here, holding the lock: a sync still running when it was asked for would save its base after a delete made then.
+    if (fresh) { LS.del(KEY.syncBase); fresh = false; }
     const base = LS.get<Base>(KEY.syncBase, { songs: {}, snaps: {} });
     let { remote, snaps } = await readRemote(lists as Record<ListKey, Source>, base);
 
@@ -183,22 +188,25 @@ async function run(): Promise<{ pulled: number; pushed: number }> {
     return { pulled, pushed };
 }
 
+/** `busy`: another tab was syncing, so this one didn't; it tries again in a few seconds. */
+type SyncResult = { pulled: number; pushed: number; busy?: true };
+
 let chain: Promise<unknown> = Promise.resolve();
 /** The sync queued behind the running one, not started yet: later callers share it rather than queue more. */
-let waiting: Promise<{ pulled: number; pushed: number }> | undefined;
+let waiting: Promise<SyncResult> | undefined;
 let lastError = '';
 /** Syncs now, after any sync already running. Reports failures, but the same one only once in a row. */
-export function sync(): Promise<{ pulled: number; pushed: number }> {
+export function sync(): Promise<SyncResult> {
     if (waiting) return waiting;
     const next = chain.then(async () => {
         waiting = undefined;
         // One sync at a time across tabs too, or two syncing from the same base both add the same songs.
         // Not waiting for the lock: another tab's sync may sit on its "Clear N songs?" question for ever. Try again shortly.
         if (!navigator.locks) return run();
-        return await navigator.locks.request('cullture-sync', { ifAvailable: true }, lock => {
+        return await navigator.locks.request('cullture-sync', { ifAvailable: true }, (lock): Promise<SyncResult> | SyncResult => {
             if (lock) return run();
             syncSoon();
-            return { pulled: 0, pushed: 0 };
+            return { pulled: 0, pushed: 0, busy: true };
         });
     }).then(res => { lastError = ''; return res; }, (e: unknown) => {
         const msg = 'Couldn\'t sync ratings with Spotify: ' + messageOf(e);
@@ -247,8 +255,9 @@ export async function setupSync(): Promise<void> {
         'Sync'
     );
     if (!ok || !(await createLists())) return;
-    LS.del(KEY.syncBase);
+    fresh = true;
     toast('Syncing ratings with Spotify…');
-    const { pulled, pushed } = await sync();
-    if (!lastError) toast(`Synced: ${plural(pulled, 'song')} updated here, ${plural(pushed, 'song')} sent to Spotify.`);
+    const { pulled, pushed, busy } = await sync();
+    if (busy) toast('Another tab is syncing ratings. This one will sync in a few seconds.');
+    else if (!lastError) toast(`Synced: ${plural(pulled, 'song')} updated here, ${plural(pushed, 'song')} sent to Spotify.`);
 }

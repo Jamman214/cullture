@@ -83,7 +83,8 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
     }
     let refreshed = false;
     let force = false;
-    for (let i = 0; i < 6; i++) {
+    // Ends by returning or throwing: one 401 retry and two 5xx retries at most.
+    for (let i = 0; ; i++) {
         await slot(urgent);
         const tok = await getToken(force);
         force = false;
@@ -109,7 +110,6 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
         const txt = await r.text();
         try { return (txt ? JSON.parse(txt) : null) as T; } catch { return null as T; }
     }
-    throw new Error('Spotify kept failing. Wait a minute and try again.');
 }
 
 export const statusOf = (e: unknown): number | undefined => (e instanceof SpotifyError ? e.status : undefined);

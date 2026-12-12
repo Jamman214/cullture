@@ -68,6 +68,7 @@ export function reviewCull(): void {
     const max = Number(sel('#cullMax').value);
     S.filter.ratings = new Set(Array.from({ length: max }, (_, i) => String(i + 1)));
     S.filter.q = '';
+    S.filter.tags.clear(); // a tag filter would hide some of the selected songs, and Remove would delete them unseen
     S.filter.sort = 'rating';
     S.filter.rev = true;
     $<HTMLInputElement>('#q').value = '';

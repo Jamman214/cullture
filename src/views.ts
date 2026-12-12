@@ -63,9 +63,10 @@ function renderGrid(): void {
         const meta = cacheMeta(s.id);
         const stale = isStale(s);
         const busy = inflight.has(s.id);
+        // The URL as a quoted CSS string (JSON's escapes are valid CSS), so a quote in it can't end the url().
         const art = s.liked
             ? `<div class="art liked">${HEART}</div>`
-            : `<div class="art" style="${s.img ? `background-image:url('${esc(s.img)}')` : ''}"></div>`;
+            : `<div class="art" style="${s.img ? `background-image:url(${esc(JSON.stringify(s.img))})` : ''}"></div>`;
         const sub = !s.readable
             ? `By ${esc(s.owner || 'someone else')}. Spotify won't share its songs.`
             : (s.total != null ? plural(s.total, 'song') : '') + (prog ? `, ${pct}% rated` : '');

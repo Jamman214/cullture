@@ -14,16 +14,16 @@
 
 ## Group rating
 
-1. Select songs by clicking rows or checkboxes, shift-clicking for a range, or the header checkbox and **Select all** in the selection bar for everything filtered. Double-clicking a row plays it and leaves the selection as it was.
+1. Select songs by clicking rows or checkboxes, shift-clicking for a range, or the header checkbox and **Select all** in the selection bar for everything filtered. Double-clicking a row plays it and leaves the selection as it was before the double-click, without selecting the row. Changing the filters drops selected songs they hide, so group actions only touch songs you can see.
 2. Click a star in the selection bar, or **Clear rating**. Esc or the × deselects everything.
-3. `bulkRate` saves the previous ratings first, so the toast's **Undo** restores them exactly. The selection is then cleared.
+3. `bulkRate` saves the previous ratings first, so the toast's **Undo** restores them exactly. The selection stays, so it can be rated again or tagged.
 
 Filters combine: search text, rating chips and tag chips all apply at once. Clicking a segment of the progress bar sets the filters for that group.
 
 ## Culling
 
 1. **Cull…** opens the dialog with a threshold of 1, 2 or 3 stars and a live count.
-2. **Show them in the list** filters to those ratings, sorts lowest first and selects them all, so you can untick any before removing.
+2. **Show them in the list** filters to those ratings (clearing search and tag filters, so none of them is hidden), sorts lowest first and selects them all, so you can untick any before removing.
 3. **Remove** (from the dialog or the bulk bar) asks for confirmation, then deletes in batches.
 4. If a batch fails, songs already removed are taken off the list and the toast says how many got through. Ratings are never deleted by removal.
 

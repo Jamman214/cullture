@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/api', async importOriginal => ({ ...(await importOriginal<typeof import('../src/api')>()), api: vi.fn() }));
 import { api } from '../src/api';
 import { KEY } from '../src/config';
-import { importRatings, removeTracks, saveKeepers } from '../src/cull';
+import { importRatings, removeTracks, reviewCull, saveKeepers } from '../src/cull';
 import { S, hasTag, rOf, setRating } from '../src/state';
 import { playlist, reset, track } from './helpers';
 
@@ -103,5 +103,19 @@ describe('saveKeepers', () => {
         expect(S.sources[0]).toMatchObject({ id: 'new', total: 10 });
         expect(document.querySelector('#toast')?.textContent).toMatch(/Created “Keepers” but only 10 of 12 songs were added: Server error/);
         expect(document.querySelector('#toast a')?.getAttribute('href')).toBe('https://open.spotify.com/playlist/new');
+    });
+});
+
+describe('reviewCull', () => {
+    it('clears a tag filter, so every song it selects is shown', () => {
+        reset([track('a', { idx: 0 }), track('b', { idx: 1 })]);
+        setRating(['a', 'b'], 1);
+        S.ratings.b.hid = true;
+        S.filter.tags.set('hid', 'exclude');
+        document.querySelector<HTMLSelectElement>('#cullMax')!.value = '1';
+        reviewCull();
+        expect(S.filter.tags.size).toBe(0);
+        expect(S.view.map(t => t.id).sort()).toEqual([...S.sel].sort());
+        expect(S.sel.size).toBe(2);
     });
 });

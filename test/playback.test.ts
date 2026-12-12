@@ -89,10 +89,14 @@ describe('next and previous', () => {
         const before = playing({ cur: 'c' });
         expect(transition(before, { type: 'next', from: 'a' }, ctx())[0]).toBe(before);
     });
-    it('says so at the end of the list', () => {
+    it('says so at the end of the list, without claiming everything is rated', () => {
         const [s, fx] = transition(playing({ cur: 'd' }), { type: 'next' }, ctx());
         expect(s.cur).toBe('d');
-        expect(toast(fx)).toMatch(/End of the list/);
+        expect(toast(fx)).toBe('End of the list.');
+    });
+    it('says everything is rated when there is nowhere to start (Resume)', () => {
+        const [, fx] = transition(initialPlayback, { type: 'toggle' }, ctx({ next: () => null }));
+        expect(toast(fx)).toMatch(/Everything shown here is rated/);
     });
     it('stops waiting at the end of the list rather than beeping forever', () => {
         const [s] = transition(playing({ mode: 'waiting', cur: 'd' }), { type: 'next' }, ctx());
@@ -305,3 +309,20 @@ describe('reports from Spotify', () => {
     });
 });
 
+
+describe('Spotify moving on by itself while waiting for a rating', () => {
+    const report = { type: 'spotify', id: 'b', paused: false, pos: 500, dur: 200_000 } as const;
+    it('still waits on the unrated song when another starts just before the app saw the end', () => {
+        const [s, fx] = transition(playing({ pos: 199_000 }), report, ctx({ waitForRating: true }));
+        expect(s).toMatchObject({ mode: 'waiting', cur: 'a' });
+        expect(kinds(fx)).toContain('pause');
+    });
+    it('follows a song picked in Spotify mid-song', () => {
+        const [s] = transition(playing({ pos: 50_000 }), report, ctx({ waitForRating: true }));
+        expect(s).toMatchObject({ mode: 'playing', cur: 'b' });
+    });
+    it('follows Spotify at the end when the song is already rated', () => {
+        const [s] = transition(playing({ pos: 199_000 }), report, ctx({ waitForRating: true, isRated: () => true }));
+        expect(s).toMatchObject({ mode: 'playing', cur: 'b' });
+    });
+});

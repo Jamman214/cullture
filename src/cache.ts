@@ -25,17 +25,19 @@ function openDb(): Promise<IDBDatabase> {
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+        req.onerror = () => { dbPromise = null; reject(req.error); }; // try again next time
     });
     return dbPromise;
 }
 
+/** Settles when the transaction does: a write can still fail (e.g. storage full) after its request succeeded. */
 async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-        const req = fn(db.transaction(STORE, mode).objectStore(STORE));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+        const tx = db.transaction(STORE, mode);
+        const req = fn(tx.objectStore(STORE));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onabort = tx.onerror = () => reject(tx.error ?? req.error);
     });
 }
 
@@ -70,9 +72,16 @@ const REMOVED = 'removed';
 export async function saveRemoved(tracks: Track[]): Promise<void> {
     if (!tracks.length) return;
     try {
-        const old = await run<{ tracks: Track[] } | undefined>('readonly', s => s.get(REMOVED));
-        const byId = new Map([...(old?.tracks ?? []), ...tracks].map(t => [t.id, t]));
-        await run('readwrite', s => s.put({ id: REMOVED, tracks: [...byId.values()] }));
+        // Read and written in one transaction, so two culls at once can't each write over the other's songs.
+        await run('readwrite', s => {
+            const get = s.get(REMOVED);
+            get.onsuccess = () => {
+                const old = get.result as { tracks: Track[] } | undefined;
+                const byId = new Map([...(old?.tracks ?? []), ...tracks].map(t => [t.id, t]));
+                s.put({ id: REMOVED, tracks: [...byId.values()] });
+            };
+            return get;
+        });
     } catch { /* stats just won't have these songs' details */ }
 }
 

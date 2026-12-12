@@ -37,6 +37,25 @@ describe('refreshing the sign-in', () => {
     });
 });
 
+describe('refreshing in one tab at a time', () => {
+    afterEach(() => { delete (navigator as { locks?: unknown }).locks; });
+    it("doesn't send a refresh token another tab used up while this one waited its turn", async () => {
+        localStorage.setItem(KEY.token, JSON.stringify(expired));
+        Object.defineProperty(navigator, 'locks', {
+            configurable: true,
+            value: { request: async (_: string, f: () => Promise<void>) => {
+                localStorage.setItem(KEY.token, JSON.stringify({ access: 'new', refresh: 'r2', exp: Date.now() + 60_000 }));
+                return f();
+            } }
+        });
+        const fetch = vi.fn();
+        vi.stubGlobal('fetch', fetch);
+        expect(await getToken()).toBe('new');
+        expect(fetch).not.toHaveBeenCalled();
+        expect(hasToken()).toBe(true);
+    });
+});
+
 describe('finishing sign-in', () => {
     it("refuses a redirect when no sign-in was started, even if it carries no state either", async () => {
         history.replaceState(null, '', '/?code=abc');

@@ -115,6 +115,8 @@ export function dispatch(event: PlaybackEvent): void {
     // Not after a failure, which also clears `expect`.
     if (before.expect && !after.expect && after.cur === before.expect.id && after.mode !== 'idle' && playlistContext() && S.deviceId) void syncRepeat(S.deviceId);
     if (playlistContext()) followQueue(before, after);
+    // followQueue started another song, and that dispatch drew it: only the song that ended is left to redraw.
+    if (S.pb !== after) { updateRow(before.cur); return; }
     if (after !== before) {
         if (after.cur !== before.cur) {
             updateRow(before.cur);
@@ -131,7 +133,10 @@ let sending: Promise<void> = Promise.resolve();
 const send = (f: () => Promise<void>) => { sending = sending.then(f).catch(console.error); };
 
 function run(fx: Effect): void {
-    if (fx.kind === 'play' || fx.kind === 'pause' || fx.kind === 'resume' || fx.kind === 'seek') lastPoll = 0; // check it took at the next tick
+    if (fx.kind === 'play' || fx.kind === 'pause' || fx.kind === 'resume' || fx.kind === 'seek') {
+        lastPoll = 0; // check it took at the next tick
+        commands++;
+    }
     switch (fx.kind) {
         case 'play': { const n = ++plays; send(() => sendPlay(fx.id, fx.alone, fx.position, () => n !== plays)); break; }
         case 'pause': send(() => control(() => S.sdk!.pause(), '/me/player/pause')); break;
@@ -145,7 +150,6 @@ function run(fx: Effect): void {
 /** `stale` says a newer song was asked for since: then this one is dropped, and its failure isn't reported. */
 async function sendPlay(id: string, alone: boolean, positionMs: number, stale: () => boolean): Promise<void> {
     if (stale()) return;
-    void S.sdk?.activateElement();
     const device = await findDevice().catch(() => null);
     if (stale()) return;
     if (!device) {
@@ -228,15 +232,24 @@ setInterval(() => {
 /** Shown when there's neither a browser player nor an awake Spotify app to play through. */
 const NO_PLAYER = 'Couldn\'t reach the Spotify app. Phones put it to sleep unless it\'s playing, so start any song in it, then come back and press play.';
 
+/**
+ * Sound is only allowed during a click or key press, so every control that can start a song unlocks
+ * it then: the beeper, and the browser player (Safari), before any request is waited on.
+ */
+function unlockSound(): void {
+    primeBeeper();
+    void S.sdk?.activateElement();
+}
+
 export async function playSong(id: string): Promise<void> {
     if (!S.byId.has(id)) return;
-    primeBeeper(); // sound is only allowed after a click, so unlock it now
+    unlockSound();
     dispatch({ type: 'play', id });
 }
 
-export const togglePlay = () => { primeBeeper(); dispatch({ type: 'toggle' }); };
-export const goNext = () => dispatch({ type: 'next' });
-export const goPrev = () => dispatch({ type: 'prev' });
+export const togglePlay = () => { unlockSound(); dispatch({ type: 'toggle' }); };
+export const goNext = () => { unlockSound(); dispatch({ type: 'next' }); };
+export const goPrev = () => { unlockSound(); dispatch({ type: 'prev' }); };
 export const curPos = () => position(S.pb, Date.now());
 export const seekTo = (ms: number) => dispatch({ type: 'seek', ms });
 export const seekBy = (deltaMs: number) => seekTo(curPos() + deltaMs);
@@ -251,6 +264,7 @@ export const prefsChanged = () => {
 export function rateCurrent(r: number | null): void {
     const id = S.pb.cur;
     if (!id) return;
+    unlockSound(); // rating can move on to the next song
     setRating([id], r);
     updateRow(id);
     renderSummary();
@@ -267,15 +281,12 @@ export function toggleTagCurrent(tag: TagKey): void {
     const id = S.pb.cur;
     if (!id) return;
     const on = !hasTag(id, tag);
-    setTag([id], tag, on);
-    updateRow(id);
-    renderSummary();
-    renderDeck();
+    setTagOn(id, tag, on);
     const label = tagDef(tag).label.toLowerCase();
-    toast(on ? `Marked as ${label}` : `No longer marked ${label}`, { undo: () => toggleTagCurrentFor(id, tag, !on) });
+    toast(on ? `Marked as ${label}` : `No longer marked ${label}`, { undo: () => setTagOn(id, tag, !on) });
 }
 
-function toggleTagCurrentFor(id: string, tag: TagKey, on: boolean): void {
+function setTagOn(id: string, tag: TagKey, on: boolean): void {
     setTag([id], tag, on);
     updateRow(id);
     renderSummary();
@@ -353,6 +364,8 @@ export function loadSDK(): Promise<boolean> {
                 getOAuthToken: cb => { getToken().then(cb).catch(() => { /* signed out */ }); }
             });
             p.addListener('ready', ({ device_id }) => {
+                // Ready after the timeout: the app has moved on to the Spotify app, so don't take over from it.
+                if (done) { p.disconnect(); return; }
                 S.sdk = p;
                 S.deviceId = device_id;
                 finish(true);
@@ -411,6 +424,8 @@ export function followSpotify(): void {
 let polling = false;
 /** When the last check was sent; 0 makes the next tick check. */
 let lastPoll = 0;
+/** Counts play, pause, resume and seek commands: a check sent before one may describe the state before it. */
+let commands = 0;
 
 /** Under this much song left, check every tick: Spotify moving on by itself must be seen within followQueue's 6 s `atEnd` window. */
 const NEAR_END_MS = 8000;
@@ -434,9 +449,12 @@ async function poll(force = false): Promise<void> {
     if (!force && Date.now() - lastPoll < pollGap()) return;
     polling = true;
     lastPoll = Date.now();
+    const sentAfter = commands;
     try {
         // market=from_token makes Spotify say when it has swapped in another copy of a song
         const st = await api<SpotifyPlaybackState | null>('/me/player', { query: { market: 'from_token' } });
+        // A command was sent while this was on its way: the answer may undo it (a pause shown as playing). The next tick checks again.
+        if (commands !== sentAfter) { lastPoll = 0; return; }
         // Opened while Spotify was already playing: follow that device.
         if (!S.deviceId && st?.item && st.device?.id && !st.device.is_restricted && st.device.name !== SDK_NAME) S.deviceId = st.device.id;
         const onChosenDevice = !st?.device?.id || st.device.id === S.deviceId;
@@ -473,7 +491,7 @@ export function renderDeck(): void {
     const o = !cur && (mode === 'playing' || mode === 'paused') ? otherSong : null;
     const shown = t ?? o;
 
-    $('#dArt').style.backgroundImage = shown?.big ? `url('${shown.big}')` : '';
+    $('#dArt').style.backgroundImage = shown?.big ? `url(${JSON.stringify(shown.big)})` : '';
     $('#dTitle').textContent = shown ? shown.name : 'Nothing playing';
     $('#dArtist').textContent = shown ? shown.artists : 'Press Resume or play any song';
 
@@ -483,7 +501,10 @@ export function renderDeck(): void {
     st.hidden = !!o;
     if (!st.children.length) st.innerHTML = starsHtml(r);
     st.dataset.r = String(r);
-    st.querySelectorAll<HTMLElement>('.star').forEach(b => b.classList.toggle('on', r >= Number(b.dataset.v)));
+    st.querySelectorAll<HTMLElement>('.star').forEach(b => {
+        b.classList.toggle('on', r >= Number(b.dataset.v));
+        b.setAttribute('aria-pressed', String(r === Number(b.dataset.v)));
+    });
 
     $('#dTags').innerHTML = t ? tagsHtml(k => hasTag(t.id, k)) : '';
 

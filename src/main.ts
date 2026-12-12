@@ -43,7 +43,9 @@ const closest = <T extends Element = HTMLElement>(e: Event, sel: string) =>
     (e.target as Element | null)?.closest<T>(sel) ?? null;
 
 function bindSetup(): void {
-    $('#copyRedirect').onclick = () => { void navigator.clipboard?.writeText(REDIRECT).then(() => toast('Redirect URI copied.')); };
+    $('#copyRedirect').onclick = () => {
+        navigator.clipboard.writeText(REDIRECT).then(() => toast('Redirect URI copied.'), () => toast('Couldn\'t copy. Select the address and copy it yourself.'));
+    };
     $('#signInBtn').onclick = () => void login();
     $('#connectBtn').onclick = () => {
         const id = $<HTMLInputElement>('#clientId').value.trim();
@@ -106,28 +108,36 @@ function bindStats(): void {
 
 function bindMenu(): void {
     const menu = $('#menu');
-    $('#menuBtn').onclick = e => {
+    const btn = $('#menuBtn');
+    const setOpen = (open: boolean) => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+    btn.onclick = e => { e.stopPropagation(); setOpen(menu.hidden); };
+    document.addEventListener('click', e => { if (!closest(e, '#menuWrap')) setOpen(false); });
+    const wrap = $('#menuWrap');
+    // Esc closes the menu (and doesn't reach the global Esc, which clears the selection); so does tabbing out of it.
+    wrap.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || menu.hidden) return;
         e.stopPropagation();
-        menu.hidden = !menu.hidden;
-        $('#menuBtn').setAttribute('aria-expanded', String(!menu.hidden));
-    };
-    document.addEventListener('click', e => { if (!closest(e, '#menuWrap')) menu.hidden = true; });
+        setOpen(false);
+        btn.focus();
+    });
+    wrap.addEventListener('focusout', e => { if (!wrap.contains(e.relatedTarget as Node | null)) setOpen(false); });
     menu.onclick = e => {
         const act = closest(e, 'button')?.dataset.act;
         if (!act) return;
-        menu.hidden = true;
+        setOpen(false);
         switch (act) {
             case 'reload':
                 // On the picker the last playlist is still open behind it, but the picker is what's being reloaded.
-                if (S.source && $('#picker').hidden) void openSource(S.source.id, { refresh: true });
+                if (S.source && !$('#work').hidden) void openSource(S.source.id, { refresh: true });
+                else if (!$('#stats').hidden) void loadSources().then(renderStats).catch((e: unknown) => toast(messageOf(e)));
                 else void loadSources().then(renderPicker).catch((e: unknown) => toast(messageOf(e)));
                 break;
             case 'export': exportRatings(); break;
             case 'import': $('#importFile').click(); break;
             case 'sync': void setupSync(); break;
             case 'siri': void setupSiri(); break;
-            case 'signout': signOut(); S.sdk?.disconnect(); location.reload(); break;
-            case 'clientid': signOut(); showSetup(); break;
+            // A fresh page stops playback and background syncs; signed out, it opens on setup, where the Client ID is changed.
+            case 'signout': case 'clientid': signOut(); S.sdk?.disconnect(); location.reload(); break;
         }
     };
     const file = $<HTMLInputElement>('#importFile');
@@ -184,8 +194,11 @@ function bindFilters(): void {
 
 function bindList(): void {
     // Add the next batch of rows before the bottom comes into view.
-    addEventListener('scroll', () => { if (innerHeight + scrollY > document.body.scrollHeight - 3000) showMore(); }, { passive: true });
+    // Only on the song list: elsewhere the page is short, and every scroll would add rows to the hidden list.
+    addEventListener('scroll', () => { if (!$('#work').hidden && innerHeight + scrollY > document.body.scrollHeight - 3000) showMore(); }, { passive: true });
     const list = $('#list');
+    // The selection before a double-click's first click, which selects the row: the double-click puts it back.
+    let before = { sel: new Set<string>(), anchor: null as string | null };
     list.addEventListener('click', e => {
         const row = closest(e, '.row');
         const id = row?.dataset.id;
@@ -203,13 +216,15 @@ function bindList(): void {
         const target = e.target as HTMLElement;
         if (target.classList.contains('ck')) { toggleSel(id, (target as HTMLInputElement).checked, e.shiftKey); return; }
         if (e.detail > 1) return; // second click of a double-click: the dblclick handler takes over
+        before = { sel: new Set(S.sel), anchor: S.anchor };
         clickSelect(id, e.ctrlKey || e.metaKey, e.shiftKey);
     });
-    // Double-click plays the song and clears the selection.
+    // Double-click plays the song and leaves the selection as it was before.
     list.addEventListener('dblclick', e => {
         const id = closest(e, '.row')?.dataset.id;
         if (!id || closest(e, 'button,input')) return;
-        S.sel.clear();
+        S.sel = before.sel;
+        S.anchor = before.anchor;
         syncSelDom();
         S.queue = null;
         void playSong(id);
@@ -236,6 +251,8 @@ function bindBulk(): void {
     $('#selShown').onclick = () => { for (const t of S.view) S.sel.add(t.id); syncSelDom(); };
     $('#bulkClear').onclick = () => bulkRate([...S.sel], null);
     // A tag toggle adds the tag to the selection, or removes it if every selected song already has it.
+    $('#bulkClear').insertAdjacentHTML('beforebegin', TAGS.map(t =>
+        `<button class="btn ghost tag-toggle-btn" data-tag="${t.key}" aria-pressed="false" aria-label="${esc(t.label)}" title="${esc(t.label)} (${t.hotkey.toUpperCase()})">${t.icon}</button>`).join(''));
     $('#bulk').querySelectorAll<HTMLElement>('[data-tag]').forEach(btn => {
         btn.onclick = () => {
             const tag = btn.dataset.tag as TagKey;

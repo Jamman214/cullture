@@ -34,10 +34,17 @@ export async function showShortcutSettings(refresh: string): Promise<void> {
         refresh_token: refresh,
         playlists: Object.fromEntries(STARS.map(k => [k, syncList(k)!.id]))
     });
-    const copy = await confirmBox(
-        'Settings for your Siri shortcut',
-        `Paste this into your Cullture setup shortcut (see docs/siri.md). It signs in to your Spotify account, so don't share it.\n\n${json}`,
-        'Copy'
-    );
-    if (copy) void navigator.clipboard?.writeText(json).then(() => toast('Copied. Paste it into your shortcut.'));
+    let note = 'Paste this into your Cullture setup shortcut (see docs/siri.md).';
+    // Shown until it's copied: this sign-in exists nowhere else, so a failed copy would mean signing in again.
+    for (;;) {
+        const copy = await confirmBox('Settings for your Siri shortcut', `${note} It signs in to your Spotify account, so don't share it.\n\n${json}`, 'Copy');
+        if (!copy) return;
+        try {
+            await navigator.clipboard.writeText(json);
+            toast('Copied. Paste it into your shortcut.');
+            return;
+        } catch {
+            note = 'Copying didn\'t work. Select the text below and copy it yourself, or try Copy again.';
+        }
+    }
 }

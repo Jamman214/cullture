@@ -62,6 +62,9 @@ export function rowHtml(t: Track): string {
 
 export function renderList(): void {
     computeView();
+    // A song the filters now hide leaves the selection, so group actions only touch songs you can see.
+    const shownIds = new Set(S.view.map(t => t.id));
+    for (const id of S.sel) if (!shownIds.has(id)) S.sel.delete(id);
     const list = $('#list');
     if (!S.tracks.length) list.innerHTML = '<div class="empty">This list has no playable songs.</div>';
     else if (!S.view.length) list.innerHTML = '<div class="empty">No songs match these filters. <button class="btn" id="clearF">Clear filters</button></div>';
@@ -143,10 +146,9 @@ function counts(): Record<CatKey, number> {
     return c;
 }
 
-/** First unrated song in the current view. */
+/** First unrated song in the current view, else in the whole list (the filters may only be hiding them). */
 export function resumeTarget(): Track | undefined {
-    const v = S.view.length ? S.view : S.tracks;
-    return v.find(t => !rOf(t.id));
+    return S.view.find(t => !rOf(t.id)) ?? S.tracks.find(t => !rOf(t.id));
 }
 
 export function renderSummary(): void {

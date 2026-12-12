@@ -3,7 +3,7 @@
  * time on the audio clock and isn't slowed down when the tab is in the background.
  */
 let ctx: AudioContext | null = null;
-const loops = new Set<AudioBufferSourceNode>();
+let loop: AudioBufferSourceNode | null = null;
 
 /** Browsers only allow sound after a click or key press, so call this from one. */
 export function primeBeeper(): void {
@@ -13,6 +13,8 @@ export function primeBeeper(): void {
         if (ctx.state !== 'running') void ctx.resume().catch(() => { /* needs a tap first */ });
     } catch { /* no audio available */ }
 }
+// Any tap or key re-unlocks sound once it exists: iPhones interrupt it in the background, and rating or Next don't prime it.
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (ctx) primeBeeper(); }, { capture: true, passive: true });
 
 /** 2.5 seconds of audio: a short rising two-note chirp, then silence. */
 function chirp(c: AudioContext): AudioBuffer {
@@ -34,13 +36,12 @@ function chirp(c: AudioContext): AudioBuffer {
 
 function startBeeping(): void {
     primeBeeper();
-    if (!ctx || loops.size) return;
-    const src = ctx.createBufferSource();
-    src.buffer = chirp(ctx);
-    src.loop = true;
-    src.connect(ctx.destination);
-    src.start();
-    loops.add(src);
+    if (!ctx || loop) return;
+    loop = ctx.createBufferSource();
+    loop.buffer = chirp(ctx);
+    loop.loop = true;
+    loop.connect(ctx.destination);
+    loop.start();
 }
 
 /** Beeps while `on`. Safe to call repeatedly; the player calls it on every redraw. */
@@ -49,11 +50,9 @@ export function setBeeping(on: boolean): void {
     else stopBeeping();
 }
 
-/** Stops every beep, whatever state the app thinks it's in. */
 function stopBeeping(): void {
-    for (const src of loops) {
-        try { src.stop(); } catch { /* already stopped */ }
-        src.disconnect();
-    }
-    loops.clear();
+    if (!loop) return;
+    try { loop.stop(); } catch { /* already stopped */ }
+    loop.disconnect();
+    loop = null;
 }

@@ -55,7 +55,6 @@ export function flushRatings(): void {
     clearTimeout(saveTimer);
     LS.set(KEY.ratings, S.ratings, storageError);
 }
-/** Another tab saved ratings: take its copy. A pending save here would only write that copy back, so it's dropped. */
 /** Saved ratings, without the play history older versions kept (`p`), which the app no longer uses. */
 function loadRatings(): Ratings {
     const all = LS.get<Ratings>(KEY.ratings, {});
@@ -66,6 +65,7 @@ function loadRatings(): Ratings {
     return all;
 }
 
+/** Another tab saved ratings: take its copy. A pending save here would only write that copy back, so it's dropped. */
 export function reloadRatings(): void {
     // shortcut: a change made here in the 250 ms before the other tab saved is lost, merge per song if that bites
     clearTimeout(saveTimer);

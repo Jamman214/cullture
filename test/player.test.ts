@@ -215,6 +215,19 @@ describe('playing through the Spotify app (no browser player, as on phones)', ()
             expect(document.querySelector('#dArtist')?.textContent).toBe('Someone');
             expect((document.querySelector('#dStars') as HTMLElement).hidden).toBe(true);
         });
+        it('ignores a check that was on its way when you paused, rather than flipping back to playing', async () => {
+            S.pb = { mode: 'playing', cur: 'c', pos: 5000, at: Date.now(), dur: 200_000, alone: false, expect: null };
+            const answers: ((v: unknown) => void)[] = [];
+            vi.mocked(api).mockImplementation(path => (path === '/me/player' ? new Promise(r => { answers.push(r); }) : Promise.resolve(null)));
+            followSpotify();
+            await vi.waitFor(() => expect(answers).toHaveLength(1));
+            dispatch({ type: 'toggle' });
+            expect(S.pb.mode).toBe('paused');
+            answers[0]({ is_playing: true, progress_ms: 6000, device: { id: 'test-device' }, item: { id: 'c', uri: 'spotify:track:c', duration_ms: 200_000 } });
+            await new Promise(r => setTimeout(r));
+            expect(S.pb.mode).toBe('paused');
+            vi.mocked(api).mockImplementation(async () => null);
+        });
         it("doesn't follow another tab's browser player", async () => {
             S.deviceId = null;
             nowPlaying({ id: 'tab', name: 'Cullture (this browser)', type: 'Computer', is_active: true });

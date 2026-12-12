@@ -987,33 +987,6 @@ input[type=checkbox] {
     font-size: 12px
 }
 
-.opts {
-    grid-area: opts;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-    align-items: center;
-    color: var(--muted);
-    font-size: 13px;
-    border-top: 1px solid var(--line);
-    padding-top: 8px;
-    margin-top: 4px
-}
-
-.opts label {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center
-}
-
-.opts .linkish {
-    border: 0;
-    background: none;
-    color: var(--accent);
-    padding: 0;
-    font-weight: 600
-}
-
 @keyframes pop {
     0% {
         transform: scale(1)

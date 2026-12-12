@@ -62,11 +62,13 @@ export async function getSources(me: SpotifyUser): Promise<Source[]> {
     ];
 }
 
-export async function getTracks(src: Source, onProgress?: (loaded: number, total: number) => void): Promise<Track[]> {
+/** `snapshot`: the playlist's version, if the caller has just read it; saves asking again. */
+export async function getTracks(src: Source, onProgress?: (loaded: number, total: number) => void, snapshot?: string): Promise<Track[]> {
     const out: Track[] = [];
     const seen = new Set<string>();
     // Refresh the version info too, so the saved copy isn't flagged as changed on Spotify next time.
-    if (!src.liked) {
+    if (snapshot) src.snapshot = snapshot;
+    else if (!src.liked) {
         try {
             const pl = await api<{ snapshot_id?: string }>(`/playlists/${src.id}`, { query: { fields: 'snapshot_id' } });
             if (pl?.snapshot_id) src.snapshot = pl.snapshot_id;
@@ -111,7 +113,9 @@ async function removeLiked(uris: string[]): Promise<void> {
         if (s !== 400 && s !== 404 && s !== 405) throw e;
         try {
             await api('/me/library', { method: 'DELETE', body: { uris } });
-        } catch {
+        } catch (e2) {
+            const s2 = statusOf(e2);
+            if (s2 !== 400 && s2 !== 404 && s2 !== 405) throw e2;
             // Pre-2026 endpoint
             await api('/me/tracks', { method: 'DELETE', query: { ids: uris.map(u => u.split(':')[2]).join(',') } });
         }

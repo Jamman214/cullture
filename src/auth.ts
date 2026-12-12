@@ -54,8 +54,12 @@ export async function handleRedirect(): Promise<string | null> {
     const q = new URLSearchParams(location.search);
     if (!q.has('code') && !q.has('error')) return null;
     history.replaceState(null, '', REDIRECT);
-    if (q.get('error')) throw new Error(`Spotify sign-in did not finish (${q.get('error')}).`);
     const state = LS.get<string | null>(KEY.state, null);
+    const verifier = LS.get<string>(KEY.verifier, '');
+    // Single-use: gone whether this sign-in works or not.
+    LS.del(KEY.verifier);
+    LS.del(KEY.state);
+    if (q.get('error')) throw new Error(`Spotify sign-in did not finish (${q.get('error')}).`);
     if (!state || q.get('state') !== state) throw new Error('Sign-in check failed. Connect again.');
 
     const r = await fetch(`${ACCOUNTS}/api/token`, {
@@ -66,15 +70,13 @@ export async function handleRedirect(): Promise<string | null> {
             code: q.get('code') ?? '',
             redirect_uri: REDIRECT,
             client_id: getClientId() ?? '',
-            code_verifier: LS.get<string>(KEY.verifier, '')
+            code_verifier: verifier
         })
     });
     const j = (await r.json().catch(() => ({}))) as Partial<TokenResponse>;
     if (!r.ok || !j.access_token) {
         throw new Error(`Spotify refused the sign-in: ${j.error_description || j.error || r.status}. Check the Redirect URI and user list in your app settings.`);
     }
-    LS.del(KEY.verifier);
-    LS.del(KEY.state);
     if (state.startsWith(SIRI)) {
         if (!j.refresh_token) throw new Error('Spotify sent no refresh token for the shortcut. Try again.');
         return j.refresh_token;
@@ -101,7 +103,13 @@ export async function getToken(force = false): Promise<string> {
     if (!t) throw new SignedOutError('Signed out');
     if (!force && Date.now() < t.exp) return t.access;
 
-    refreshing ??= (async () => {
+    // One tab at a time: refresh tokens are single-use, so two tabs sending the same one would sign one out.
+    const oneTab = async (f: () => Promise<void>) => { if (navigator.locks) await navigator.locks.request('cullture-token', f); else await f(); };
+    refreshing ??= oneTab(async () => {
+        // Another tab may have refreshed while this one waited for the lock.
+        const now = LS.get<StoredToken | null>(KEY.token, null);
+        if (!now) throw new SignedOutError('Signed out');
+        if (now.refresh !== t.refresh || (!force && Date.now() < now.exp)) return;
         const r = await fetch(`${ACCOUNTS}/api/token`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -117,7 +125,7 @@ export async function getToken(force = false): Promise<string> {
             throw new SignedOutError('Your Spotify session expired. Connect again.');
         }
         saveToken((await r.json()) as TokenResponse);
-    })().finally(() => { refreshing = null; });
+    }).finally(() => { refreshing = null; });
 
     await refreshing;
     const fresh = LS.get<StoredToken | null>(KEY.token, null);
