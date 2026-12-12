@@ -87,6 +87,12 @@ describe('api', () => {
         await api('/me').catch(() => {});
         expect(pausedUntil()).toBe(Date.now() + 120_000);
     });
+    it('pauses an hour at once when Spotify says the quota is used up', async () => {
+        fetchMock.mockResolvedValue(res(429, { error: { status: 429, message: 'Too many requests', reason: 'QUOTA_EXCEEDED' } }));
+        await api('/me').catch(() => {});
+        expect(pausedUntil()).toBe(Date.now() + 3_600_000);
+        expect(document.querySelector('#toast')?.textContent).toMatch(/quota/);
+    });
     it('starts over at 60 seconds after 15 minutes without a 429', async () => {
         fetchMock.mockResolvedValue(res(429));
         await api('/me').catch(() => {});

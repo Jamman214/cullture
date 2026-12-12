@@ -21,6 +21,8 @@ const WINDOW = 30_000;
 const sent: number[] = [];
 /** After this long without a 429, the next pause starts short again. */
 const CALM = 15 * 60_000;
+/** 60 s × 2⁶ passes the hour cap: the longest pause. */
+const MAX_STEP = 6;
 /** This tab's copy of the pause, in case localStorage can't be written (full, or blocked). */
 let memUntil = 0;
 const lastUntil = () => Math.max(memUntil, LS.get(KEY.pausedUntil, 0));
@@ -28,8 +30,8 @@ const lastUntil = () => Math.max(memUntil, LS.get(KEY.pausedUntil, 0));
 /** When the pause after a 429 ends, or 0. Kept in localStorage so every open tab stops together. */
 export const pausedUntil = (): number => { const t = lastUntil(); return t > Date.now() ? t : 0; };
 
-const pausedError = (until: number) => new SpotifyError(
-    `Spotify is limiting requests. Cullture has paused talking to it until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`, 429);
+const resumes = (until: number) => `Cullture has paused talking to it until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+const pausedError = (until: number) => new SpotifyError(`Spotify is limiting requests. ${resumes(until)}`, 429);
 
 /** Waits for a free slot in this tab's budget and claims it; throws instead while requests are paused. */
 async function slot(urgent?: boolean): Promise<void> {
@@ -47,19 +49,20 @@ async function slot(urgent?: boolean): Promise<void> {
 /**
  * Starts the shared pause after a 429 and returns the error to throw. Spotify doesn't expose
  * Retry-After to pages, so the length is a guess: 60 s, doubling with each 429 up to an hour.
+ * `quota`: Spotify says the app's quota is used up, a lockout of many hours: go straight to the hour.
  */
-export function pause(): SpotifyError {
+export function pause(quota = false): SpotifyError {
     const existing = pausedUntil();
     // Other requests already in flight when the pause began: don't escalate or toast again for each.
-    if (existing) return pausedError(existing);
+    if (existing && !quota) return pausedError(existing);
     // Not reset by a success: one request getting through between 429s would keep every pause at a minute.
-    const step = Date.now() - lastUntil() > CALM ? 0 : LS.get(KEY.pauseStep, 0);
-    const until = Date.now() + Math.min(60 * 2 ** step, 3600) * 1000;
-    LS.set(KEY.pauseStep, Math.min(step + 1, 6));
+    const step = quota ? MAX_STEP : Date.now() - lastUntil() > CALM ? 0 : LS.get(KEY.pauseStep, 0);
+    const until = Math.max(existing, Date.now() + Math.min(60 * 2 ** step, 3600) * 1000);
+    LS.set(KEY.pauseStep, Math.min(step + 1, MAX_STEP));
     LS.set(KEY.pausedUntil, until);
     memUntil = until;
     const err = pausedError(until);
-    toast(err.message);
+    if (until > existing) toast(quota ? `Spotify says Cullture has used up its request quota, which can take many hours to reset. ${resumes(until)}` : err.message);
     return err;
 }
 
@@ -90,7 +93,8 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
                 headers: { Authorization: 'Bearer ' + tok, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }
             });
         if (r.status === 401 && !refreshed) { refreshed = force = true; continue; }
-        if (r.status === 429) throw pause();
+        // The body says which: a brief rate limit, or "reason": "QUOTA_EXCEEDED" for the long lockout.
+        if (r.status === 429) throw pause((await r.text().catch(() => '')).includes('QUOTA_EXCEEDED'));
         // Not POST: Spotify often answers 5xx to a request it carried out, and a repeat would queue or skip twice.
         if (r.status >= 500 && i < 2 && method !== 'POST') { await sleep(700); continue; }
         if (!r.ok) {
