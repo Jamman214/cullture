@@ -4,7 +4,7 @@
  * so reloading the page restores the original test library (ratings are kept).
  *
  * Add `?chaos` to the page address to make about 1 in 8 requests fail with
- * a 429 or 503, to test error handling: a 429 pauses every request for a second (its Retry-After).
+ * a 503, to test retry handling. (Not 429: one pauses every request for a minute; test/api.test.ts covers that.)
  */
 import { API, MOCK_DEVICE } from '../config';
 import type { SpotifyTrack } from '../types';
@@ -53,12 +53,12 @@ let repeatTrack = false;
 let upNext: string[] = [];
 let player: { uris: string[]; index: number; playing: boolean; pos: number; at: number } | null = null;
 
-const json = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
+const json = (status: number, body?: unknown) =>
     new Response(body === undefined || status === 204 ? null : JSON.stringify(body), {
-        status, headers: { 'Content-Type': 'application/json', ...headers }
+        status, headers: { 'Content-Type': 'application/json' }
     });
-const fail = (status: number, message: string, headers?: Record<string, string>) =>
-    json(status, { error: { status, message } }, headers);
+const fail = (status: number, message: string) =>
+    json(status, { error: { status, message } });
 
 function page<T>(all: T[], url: URL, path: string) {
     const offset = Number(url.searchParams.get('offset') || 0);
@@ -104,7 +104,6 @@ export async function mockFetch(method: string, rawUrl: string, payload?: string
     await new Promise(r => setTimeout(r, 60 + Math.random() * 140));
     if (chaos) {
         const x = Math.random();
-        if (x < 0.08) return fail(429, 'Rate limited (simulated)', { 'Retry-After': '1' });
         if (x < 0.12) return fail(503, 'Server error (simulated)');
     }
 

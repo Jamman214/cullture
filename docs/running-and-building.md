@@ -33,6 +33,6 @@ Playback goes to a simulated **Test speaker** by default. A **Sleeping phone** d
 
 Changes such as removed songs and new playlists are kept in memory, so reloading the page restores the original library. Ratings and settings are saved under a separate `culler-mock:` prefix, so test ratings never mix with your real ones.
 
-Add `?chaos` to the address (`http://127.0.0.1:5173/?chaos`) to make about 1 in 8 requests fail with a 429 or 503 error, to check the app retries correctly.
+Add `?chaos` to the address (`http://127.0.0.1:5173/?chaos`) to make about 1 in 8 requests fail with a 503 error, to check the app retries correctly. (Not 429s: each would pause every request for a minute.)
 
 The simulated server is in `src/mock/`, and normal builds leave it out entirely.

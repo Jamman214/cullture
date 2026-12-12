@@ -77,8 +77,8 @@ describe('api', () => {
         await expect(api('/me')).rejects.toMatchObject({ status: 429 });
         expect(fetchMock).not.toHaveBeenCalled();
     });
-    it("pauses 60 seconds, then 120, after 429s whose Retry-After it can't read, even with a success between", async () => {
-        fetchMock.mockResolvedValue(res(429, undefined, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }));
+    it("pauses 60 seconds, then 120, after 429s, even with a success between", async () => {
+        fetchMock.mockResolvedValue(res(429));
         await api('/me').catch(() => {});
         expect(pausedUntil()).toBe(Date.now() + 60_000);
         await vi.advanceTimersByTimeAsync(60_000);
@@ -101,11 +101,6 @@ describe('api', () => {
         set.mockRestore();
         await expect(api('/me')).rejects.toMatchObject({ status: 429 });
         expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-    it('pauses as long as a readable Retry-After asks, however long', async () => {
-        fetchMock.mockResolvedValue(res(429, undefined, { 'Retry-After': '64800' }));
-        await api('/me').catch(() => {});
-        expect(pausedUntil()).toBe(Date.now() + 64_800_000);
     });
     it('sends at most 20 requests per 30 seconds, but never holds up a button press', async () => {
         fetchMock.mockImplementation(async () => res(200, {}));

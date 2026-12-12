@@ -44,22 +44,22 @@ async function slot(urgent?: boolean): Promise<void> {
     }
 }
 
-/** Starts or extends the shared pause after a 429 and returns the error to throw. */
-export function pause(retryAfter: string | null): SpotifyError {
+/**
+ * Starts the shared pause after a 429 and returns the error to throw. Spotify doesn't expose
+ * Retry-After to pages, so the length is a guess: 60 s, doubling with each 429 up to an hour.
+ */
+export function pause(): SpotifyError {
     const existing = pausedUntil();
-    // Browsers usually can't read Retry-After (Spotify doesn't expose it), and it may be an HTTP date.
-    const secs = Number(retryAfter);
-    const readable = Number.isFinite(secs) && secs > 0;
     // Other requests already in flight when the pause began: don't escalate or toast again for each.
-    if (existing && !readable) return pausedError(existing);
+    if (existing) return pausedError(existing);
     // Not reset by a success: one request getting through between 429s would keep every pause at a minute.
     const step = Date.now() - lastUntil() > CALM ? 0 : LS.get(KEY.pauseStep, 0);
-    const until = Math.max(existing, Date.now() + (readable ? secs : Math.min(60 * 2 ** step, 3600)) * 1000);
+    const until = Date.now() + Math.min(60 * 2 ** step, 3600) * 1000;
     LS.set(KEY.pauseStep, Math.min(step + 1, 6));
     LS.set(KEY.pausedUntil, until);
     memUntil = until;
     const err = pausedError(until);
-    if (until > existing) toast(err.message);
+    toast(err.message);
     return err;
 }
 
@@ -90,7 +90,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, que
                 headers: { Authorization: 'Bearer ' + tok, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }
             });
         if (r.status === 401 && !refreshed) { refreshed = force = true; continue; }
-        if (r.status === 429) throw pause(r.headers.get('Retry-After'));
+        if (r.status === 429) throw pause();
         // Not POST: Spotify often answers 5xx to a request it carried out, and a repeat would queue or skip twice.
         if (r.status >= 500 && i < 2 && method !== 'POST') { await sleep(700); continue; }
         if (!r.ok) {
