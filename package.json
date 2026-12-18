@@ -11,6 +11,7 @@
         "preview": "vite preview",
         "typecheck": "tsc --noEmit && tsc --noEmit -p test",
         "test": "vitest run",
+        "server": "node server/server.ts",
         "test:watch": "vitest"
     },
     "devDependencies": {

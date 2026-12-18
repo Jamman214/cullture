@@ -5,7 +5,7 @@
 - **Spotify Premium** is needed for any playback control. Browsing and rating work without it, but songs won't play.
 - **Five users.** Spotify apps in Development Mode allow up to 5 registered users; more needs Spotify's approval.
 - **Owned playlists only.** Spotify won't return songs from playlists you neither own nor collaborate on.
-- **Ratings are per browser and per address** unless rating sync is on (see [sync.md](sync.md)). Otherwise use export and import to move them.
+- **Ratings are per browser and per address** unless your Spotify account is allowed on the ratings server (see [sync.md](sync.md)). Otherwise use export and import to move them.
 - **No monetisation while it streams.** Spotify's policy bars charging for apps that play or control playback.
 - **Desktop browsers for in-tab playback.** Phones need the Spotify app as the playback device.
 

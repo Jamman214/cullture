@@ -23,8 +23,8 @@ export const setClientId = (id: string) => LS.set(KEY.clientId, id);
 export const hasToken = () => MOCK || !!LS.get<StoredToken | null>(KEY.token, null);
 export const signOut = () => LS.del(KEY.token);
 
-/** The Siri shortcut only reads what's playing and adds it to a playlist, so its sign-in can do no more. */
-const SIRI_SCOPES = 'user-read-playback-state playlist-modify-private';
+/** The Siri shortcut only reads what's playing (the ratings server does that with its token), so its sign-in can do no more. */
+const SIRI_SCOPES = 'user-read-currently-playing';
 const SIRI = 'siri-';
 
 /**

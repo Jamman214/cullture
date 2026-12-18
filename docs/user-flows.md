@@ -35,7 +35,7 @@ The second half of the Cull dialog saves songs rated at or above 3, 4 or 5 stars
 
 ## Rating sync and Siri
 
-**Sync ratings with Spotify…** keeps ratings and tags in seven private playlists, so every browser shares them. It syncs in the background at start-up, a few seconds after each change, and on returning to the tab (see [sync.md](sync.md)). A Siri shortcut can rate the playing song by adding it to a star playlist (see [siri.md](siri.md)).
+Ratings and tags sync through Cullture's own server at `cullture.joshgt.dev`, so every browser shares them. It syncs in the background at start-up, a few seconds after each change, and on returning to the tab (see [sync.md](sync.md)). A Siri shortcut can rate the playing song through the same server (see [siri.md](siri.md)).
 
 ## Backup
 

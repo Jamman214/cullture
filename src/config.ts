@@ -8,6 +8,8 @@ export const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 export const REDIRECT = location.origin + location.pathname;
 /** Set VITE_CLIENT_ID when building a hosted copy so only your own Spotify app can be used. */
 export const BUILT_IN_ID: string = import.meta.env.VITE_CLIENT_ID ?? '';
+/** The ratings server (server/server.ts) that syncs ratings between browsers. Off in test mode. */
+export const RATINGS_URL: string = MOCK ? '' : import.meta.env.VITE_RATINGS_URL ?? 'https://cullture.joshgt.dev';
 
 export const SCOPES = [
     'user-library-read', 'user-library-modify',

@@ -11,7 +11,7 @@ import {
 import { S, flushRatings, hasTag, onRatingsEdited, rOf, reloadRatings, saveOpts, setRating, setTag } from './state';
 import { nextTagFilter, TAGS, type TagKey, tagDef } from './tags';
 import { setupSiri, showShortcutSettings } from './siri';
-import { LISTS, missingLists, setupSync, sync, syncSoon } from './sync';
+import { sync, syncSoon } from './sync';
 import { getMe, getSources } from './spotify';
 import { toast } from './toast';
 import type { SortKey } from './types';
@@ -134,7 +134,6 @@ function bindMenu(): void {
                 break;
             case 'export': exportRatings(); break;
             case 'import': $('#importFile').click(); break;
-            case 'sync': void setupSync(); break;
             case 'siri': void setupSiri(); break;
             // A fresh page stops playback and background syncs; signed out, it opens on setup, where the Client ID is changed.
             case 'signout': case 'clientid': signOut(); S.sdk?.disconnect(); location.reload(); break;
@@ -368,13 +367,8 @@ async function init(): Promise<void> {
         $('#srcGrid').innerHTML = `<div class="empty">${esc(messageOf(e))}</div>`;
         return;
     }
-    // In the background: a sync can take minutes (a first upload), and redraws the list itself if it brings anything in.
-    const missing = missingLists();
-    if (!missing.length) {
-        void sync().then(({ pulled }) => { if (pulled) toast(`Synced ${plural(pulled, 'song')} from Spotify.`); });
-    } else if (missing.length < LISTS.length) {
-        toast(`Rating sync is off: ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} missing. Choose Sync ratings with Spotify to fix it.`);
-    }
+    // In the background: it redraws the list itself if it brings anything in.
+    void sync().then(({ pulled }) => { if (pulled) toast(`Synced ${plural(pulled, 'song')} from your other devices.`); });
     if (siriToken) void showShortcutSettings(siriToken);
 
     // Test mode has no browser player, so it plays on the simulated speaker the way phones use the Spotify app.
