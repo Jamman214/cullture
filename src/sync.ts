@@ -8,7 +8,7 @@ import { getToken } from './auth';
 import { KEY, RATINGS_URL } from './config';
 import { renderList } from './list';
 import { renderDeck } from './player';
-import { S, flushRatings } from './state';
+import { S, flushRatings, savePending } from './state';
 import { TAGS, type TagKey } from './tags';
 import { toast } from './toast';
 import type { RatingEntry, Ratings } from './types';
@@ -56,7 +56,8 @@ async function post(body: { since: number; songs: Record<string, Patch> }, fresh
     // Spotify turned the token down before it expired here: once more with a new one.
     if (r.status === 401 && !fresh) return post(body, true);
     const j = (await r.json().catch(() => ({}))) as Partial<Reply> & { error?: string };
-    if (!r.ok) throw new ServerError(j.error || `The ratings server returned ${r.status}`, r.status);
+    // Status only from the server's own answers (they carry `error`): a 403 page from Cloudflare isn't it turning this account away.
+    if (!r.ok) throw new ServerError(j.error || `The ratings server returned ${r.status}`, j.error ? r.status : 0);
     if (typeof j.rev !== 'number' || !j.songs || typeof j.songs !== 'object') throw new ServerError('The ratings server sent an answer Cullture doesn\'t understand', r.status);
     return j as Reply;
 }
@@ -65,8 +66,6 @@ async function post(body: { since: number; songs: Record<string, Patch> }, fresh
 const put = (to: Ratings, id: string, e: RatingEntry | null | undefined) => { if (e) to[id] = { ...e }; else delete to[id]; };
 
 async function run(): Promise<SyncResult> {
-    // Saved first: another tab reading the base this sync writes must also see the edits it was made from.
-    flushRatings();
     let base = LS.get<Base>(KEY.syncBase, { songs: {} });
     let pulled = 0;
     if (base.rev === undefined) {
@@ -101,7 +100,9 @@ async function run(): Promise<SyncResult> {
         put(base.songs, id, e);
     }
     base.rev = res.rev;
-    flushRatings();
+    // Saved before the base, so another tab never reads a base ahead of the ratings it came from. Only when
+    // needed: each save makes other tabs reload, dropping an edit they haven't saved yet.
+    if (pulled || savePending()) flushRatings();
     if (pulled && S.source) { renderList(); renderDeck(); }
     LS.set(KEY.syncBase, base);
     return { pulled };

@@ -6,7 +6,7 @@
  * Run with `node server/server.ts` (Node 22.18 or newer runs TypeScript directly).
  */
 import { createServer } from 'node:http';
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -14,7 +14,8 @@ import { pathToFileURL } from 'node:url';
 export interface Entry { r?: number; t?: number; inst?: true; hid?: true }
 /**
  * What a browser changed about one song, and nothing else, so it never overwrites what it didn't touch.
- * `r: null` clears the rating; a tag set false removes it.
+ * `r: null` clears the rating; a tag set false removes it. The last change to arrive wins: `t` is only
+ * kept for the app to show, never compared, since each device's clock is its own.
  */
 export interface Patch { r?: number | null; t?: number; inst?: boolean; hid?: boolean }
 /** `v` is the revision a song last changed in; a cleared song is kept as null so other browsers hear of it. */
@@ -46,14 +47,10 @@ export function clean(x: unknown): Patch | undefined {
     return p;
 }
 
-/** Applies a patch. Of two ratings, the newer stays: a Siri rating isn't undone by an older one sent late. */
 export function apply(cur: Entry | null, p: Patch): Entry | null {
     const out: Entry = { ...cur };
-    if (p.r === null) { delete out.r; delete out.t; }
-    else if (p.r !== undefined && !(out.r && (out.t ?? 0) > (p.t ?? 0))) {
-        out.r = p.r;
-        if (p.t !== undefined) out.t = p.t; else delete out.t;
-    }
+    if (p.r !== undefined) { delete out.r; delete out.t; }
+    if (p.r) { out.r = p.r; if (p.t !== undefined) out.t = p.t; }
     for (const k of TAGS) { if (p[k] === true) out[k] = true; else if (p[k] === false) delete out[k]; }
     return out.r || out.inst || out.hid ? out : null;
 }
@@ -63,6 +60,7 @@ export function app({ dir, users, spotify = 'https://api.spotify.com/v1' }: { di
     const seen = new Map<string, { id: string; until: number }>();
     const ask = (path: string, auth: string) => fetch(spotify + path, { headers: { Authorization: auth }, signal: AbortSignal.timeout(5000) });
 
+    /** Who the token belongs to, if they're allowed in. Only allowed accounts are remembered. */
     async function signIn(auth: string): Promise<string> {
         if (!auth.startsWith('Bearer ')) throw fail(401, 'Sign in with Spotify');
         const hit = seen.get(auth);
@@ -71,6 +69,7 @@ export function app({ dir, users, spotify = 'https://api.spotify.com/v1' }: { di
         if (r.status === 401) throw fail(401, 'Spotify didn\'t accept that sign-in');
         if (!r.ok) throw fail(502, `Couldn't check the sign-in with Spotify (${r.status})`);
         const { id } = (await r.json()) as { id: string };
+        if (!users.includes(id)) throw fail(403, 'This Spotify account isn\'t allowed on this server');
         for (const [k, v] of seen) if (v.until <= Date.now()) seen.delete(k);
         seen.set(auth, { id, until: Date.now() + TOKEN_TTL });
         return id;
@@ -89,7 +88,7 @@ export function app({ dir, users, spotify = 'https://api.spotify.com/v1' }: { di
         // Written aside, flushed to the card, then renamed: a power cut leaves the old file or the new one, never an empty one.
         const tmp = file(user) + '.tmp';
         const fd = openSync(tmp, 'w');
-        try { writeSync(fd, JSON.stringify(s)); fsyncSync(fd); } finally { closeSync(fd); }
+        try { writeFileSync(fd, JSON.stringify(s)); fsyncSync(fd); } finally { closeSync(fd); }
         renameSync(tmp, file(user));
         const d = openSync(dir, 'r');
         try { fsyncSync(d); } finally { closeSync(d); }
@@ -97,7 +96,7 @@ export function app({ dir, users, spotify = 'https://api.spotify.com/v1' }: { di
 
     /**
      * POST /sync `{ since, songs }`: applies the patches this browser sent, and returns every song changed
-     * since revision `since`, the ones it sent included (as they now stand), with the revision it is now up to.
+     * since revision `since` and every song it sent, as they now stand, with the revision it is now up to.
      */
     function sync(user: string, body: Record<string, unknown>): Reply {
         let since = body.since as number;
@@ -112,13 +111,16 @@ export function app({ dir, users, spotify = 'https://api.spotify.com/v1' }: { di
         }
         const s = load(user);
         if (since > s.rev) since = 0; // the server's file was replaced by an older one: send everything
-        if (patches.length) {
-            s.rev++;
-            for (const [id, p] of patches) s.songs[id] = { e: apply(s.songs[id]?.e ?? null, p), v: s.rev };
-            save(user, s);
+        const rev = s.rev + 1;
+        for (const [id, p] of patches) {
+            const e = apply(s.songs[id]?.e ?? null, p);
+            // Only real changes: others would download every no-op, and junk IDs would fill the file.
+            if (JSON.stringify(e) !== JSON.stringify(s.songs[id]?.e ?? null)) s.songs[id] = { e, v: s.rev = rev };
         }
+        if (s.rev === rev) save(user, s);
         const out: Record<string, Entry | null> = {};
         for (const [id, { e, v }] of Object.entries(s.songs)) if (v > since) out[id] = e;
+        for (const [id] of patches) out[id] = s.songs[id]?.e ?? null;
         return { status: 200, body: { rev: s.rev, songs: out } };
     }
 
@@ -141,12 +143,12 @@ export function app({ dir, users, spotify = 'https://api.spotify.com/v1' }: { di
         return { status: 200, body: { id, r } };
     }
 
-    /** Answers one request. `raw` is its body, parsed only once the sign-in checks out. */
-    return async function handle(method: string, path: string, auth: string, raw: string): Promise<Reply> {
+    /** Answers one request. Its body is only read, by `read`, once the sign-in checks out. */
+    return async function handle(method: string, path: string, auth: string, read: () => Promise<string>): Promise<Reply> {
         try {
             if (method !== 'POST' || (path !== '/sync' && path !== '/playing')) throw fail(404, 'Not found');
             const user = await signIn(auth);
-            if (!users.includes(user)) throw fail(403, 'This Spotify account isn\'t allowed on this server');
+            const raw = await read();
             let body: unknown;
             try { body = JSON.parse(raw || '{}'); } catch { throw fail(400, 'The body isn\'t JSON'); }
             if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'The body must be a JSON object');
@@ -168,22 +170,25 @@ export function listen(handle: ReturnType<typeof app>, port: number) {
             res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
             res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
             if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
-            const auth = req.headers.authorization ?? '';
-            // Turned away before the body is read: anonymous requests cost next to nothing.
-            if (!auth.startsWith('Bearer ')) { res.writeHead(401, { 'Content-Type': 'application/json' }).end('{"error":"Sign in with Spotify"}'); return; }
-            const chunks: Buffer[] = [];
-            let size = 0;
-            for await (const c of req as AsyncIterable<Buffer>) {
-                size += c.length;
-                if (size > MAX_BODY) { res.writeHead(413).end(); req.destroy(); return; }
-                chunks.push(c);
-            }
             const url = new URL(req.url ?? '/', 'http://x');
-            const { status, body } = await handle(req.method ?? 'GET', url.pathname, auth, Buffer.concat(chunks).toString());
+            const read = async () => {
+                const chunks: Buffer[] = [];
+                let size = 0;
+                try {
+                    for await (const c of req as AsyncIterable<Buffer>) {
+                        size += c.length;
+                        if (size > MAX_BODY) break;
+                        chunks.push(c);
+                    }
+                } catch { throw fail(400, 'The request was cut off'); }
+                if (size > MAX_BODY) throw fail(413, 'The body is too big');
+                return Buffer.concat(chunks).toString();
+            };
+            const { status, body } = await handle(req.method ?? 'GET', url.pathname, req.headers.authorization ?? '', read);
             res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+            if (status === 413) req.destroy();
         } catch {
-            // Usually the client hung up mid-body: nothing to answer.
-            if (res.headersSent) res.destroy(); else res.writeHead(400).end();
+            if (res.headersSent) res.destroy(); else res.writeHead(500).end();
         }
     }).listen(port, '127.0.0.1');
 }

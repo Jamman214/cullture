@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../server/server';
 import { KEY, RATINGS_URL } from '../src/config';
-import { S, reloadRatings } from '../src/state';
+import { S, reloadRatings, setRating } from '../src/state';
 import { diff, merge, sync } from '../src/sync';
 import { reset } from './helpers';
 
@@ -33,12 +33,12 @@ function server(users = ['me']) {
         if (url.startsWith('https://spotify.test')) {
             return url.endsWith('/me') ? Response.json({ id: 'me' }) : Response.json({ item: { id: A, type: 'track' } });
         }
-        const { status, body } = await handle('POST', url.slice(RATINGS_URL.length), String((init.headers as Record<string, string>).Authorization), String(init.body));
+        const { status, body } = await handle('POST', url.slice(RATINGS_URL.length), String((init.headers as Record<string, string>).Authorization), async () => String(init.body));
         return Response.json(body, { status });
     }));
     return {
         handle,
-        other: async (since: number, songs: object) => (await handle('POST', '/sync', 'Bearer other', JSON.stringify({ since, songs }))).body as { rev: number; songs: object }
+        other: async (since: number, songs: object) => (await handle('POST', '/sync', 'Bearer other', async () => JSON.stringify({ since, songs }))).body as { rev: number; songs: object }
     };
 }
 const lastSent = (): Sent => JSON.parse(String(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/sync')).at(-1)![1]!.body));
@@ -85,7 +85,7 @@ describe('sync', () => {
         const { handle } = server();
         S.ratings = { [A]: { r: 3, t: 1 } };
         await sync();
-        await handle('POST', '/playing', 'Bearer siri', '{"r":5}');
+        await handle('POST', '/playing', 'Bearer siri', async () => '{"r":5}');
         S.ratings[A].hid = true;
         await sync();
         expect(S.ratings[A]).toMatchObject({ r: 5, hid: true });
@@ -105,6 +105,18 @@ describe('sync', () => {
         await sync();
         await sync();
         expect((await other(0, {})).songs).toMatchObject({ [A]: { r: 5, t: 50 } });
+    });
+
+    it('an undo sent after a sync wins, though it carries the older rating time', async () => {
+        const { other } = server();
+        setRating([A], 3, 100);
+        await sync();
+        setRating([A], 5);
+        await sync();
+        setRating([A], 3, 100);
+        await sync();
+        expect(S.ratings[A]).toEqual({ r: 3, t: 100 });
+        expect((await other(0, {})).songs).toEqual({ [A]: { r: 3, t: 100 } });
     });
 
     it('keeps a change made here while the sync was out, and sends it next time', async () => {
@@ -134,6 +146,16 @@ describe('sync', () => {
         vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ access_token: 'new', expires_in: 3600 }));
         vi.mocked(fetch).mockImplementation(f);
         expect(await sync()).toEqual({ pulled: 0 });
+        expect(localStorage.getItem(KEY.syncBase)).toContain('"rev"');
+        const auths = vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith(RATINGS_URL)).map(([, i]) => (i!.headers as Record<string, string>).Authorization);
+        expect(auths).toEqual(['Bearer tok', 'Bearer new', 'Bearer new']); // a first sync: two requests
+    });
+
+    it("keeps syncing after a 403 that isn't the server's own, such as a Cloudflare page", async () => {
+        server();
+        vi.mocked(fetch).mockImplementationOnce(async () => new Response('<html>blocked</html>', { status: 403 }));
+        await sync();
+        await sync();
         expect(localStorage.getItem(KEY.syncBase)).toContain('"rev"');
     });
 

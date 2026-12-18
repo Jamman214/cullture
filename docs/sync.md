@@ -14,19 +14,22 @@ Only one sync runs at a time, across tabs too (a Web Lock). A tab that finds ano
 
 ## How it decides
 
-Each browser saves the **base**: what the server held after its last sync, and the server's revision number then. A sync is one request, `POST /sync`:
+Each browser saves the **base**: what the server held after its last sync, and the server's revision number then. A sync is one request, `POST /sync` (a first sync is two):
 
 1. The browser sends what changed about each song that differs from the base (only the fields that changed: the rating, or one tag) and the revision it has read up to. Song IDs that aren't Spotify's, which only an imported file could hold, stay here unsent.
 2. The server applies them field by field, and answers with every song changed since that revision as it now stands, the ones just sent included, and its new revision.
 3. The browser takes those songs, unless you changed that song here while the request was out: then yours is kept, and sent at the next sync.
 
-If two browsers change the same thing about a song between syncs, the newer rating wins; for a tag or a cleared rating, the one that syncs last wins. A browser that only changed a tag never undoes a rating made elsewhere, such as by Siri.
+If two browsers change the same thing about a song between syncs, the one that syncs last wins: the server goes by when changes arrive, not by the time on each device's clock. A browser that only changed a tag never undoes a rating made elsewhere, such as by Siri.
 
-Each sync saves this tab's ratings first and last, and the first sync saves its merge before its second request, so another tab never sees a base that doesn't match the ratings it came from.
+The first sync saves its merge before its second request, and every sync saves this tab's waiting edits before it saves the base, so another tab doesn't read a base ahead of the ratings it came from.
 
 **The first sync merges.** A browser that has never synced (including one that used the old playlist sync) first downloads everything. For songs both sides have, it keeps the newer rating and the tags of both. Then it sends what the server lacks. Nothing is cleared on either side.
 
 ## Limits
 
 - **Play history and preferences aren't synced**, only ratings and tags.
+- **An offline device's changes count from when it syncs.** Rate a song offline on Monday, by Siri on Tuesday, sync the offline device on Wednesday: Monday's rating wins.
+- **Two tabs can undo an edit in a short window.** If another tab saves while this one's sync is out, and that tab hadn't yet heard of this one's latest edit, the next sync can send the older value back. The window is a fraction of a second; closing it would need merging song by song whenever another tab saves.
+- **Restoring the server's file from a backup** can make a browser miss changes made since, until it syncs from scratch (clear `culler:syncBase`).
 - **Clears from another device are taken without asking.** The old playlist sync asked before clearing more than 5 songs, mostly in case a playlist was emptied by hand. There are no playlists to empty now, so it doesn't.

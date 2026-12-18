@@ -4,14 +4,14 @@
 
 ## API
 
-Every request is a `POST` with a JSON body (at most 1 MiB) and the header `Authorization: Bearer <Spotify access token>`. A request without one is turned away before its body is read. The server asks Spotify's `/me` who the token belongs to (once per token per hour, so a revoked token keeps working for up to an hour) and turns away accounts not listed in `CULLTURE_USERS` with 403. Only then is the body read as JSON. Errors come back as `{ "error": "…" }`.
+Every request is a `POST` with a JSON body (at most 1 MiB) and the header `Authorization: Bearer <Spotify access token>`. The server asks Spotify's `/me` who the token belongs to and turns away accounts not listed in `CULLTURE_USERS` with 403, before reading the body. An allowed account's token is remembered for an hour, so a revoked token keeps working that long; other tokens are asked about each time. Errors come back as `{ "error": "…" }`.
 
 | Endpoint | Body | Answer |
 | --- | --- | --- |
-| `/sync` | `{ since, songs }`: the revision read up to (0 for everything), and what changed about each song here, by Spotify track ID. Only the fields that changed: `r` and `t` for a new rating, `r: null` to clear it, `inst` / `hid` true or false | `{ rev, songs }`: every song changed since `since` as it now stands, `{ r, t, inst, hid }` or `null` once nothing is left, the songs just sent included, and the revision now |
+| `/sync` | `{ since, songs }`: the revision read up to (0 for everything), and what changed about each song here, by Spotify track ID. Only the fields that changed: `r` and `t` for a new rating, `r: null` to clear it, `inst` / `hid` true or false | `{ rev, songs }`: every song changed since `since`, and every song just sent, as it now stands (`{ r, t, inst, hid }`, or `null` once nothing is left), and the revision now. A change that changes nothing is not saved and doesn't move the revision |
 | `/playing` | `{ r }`: 1 to 5, as a number or text | `{ id, r }`. Rates the song playing on the account now, keeping its tags. 404 if nothing is playing. The token needs the `user-read-currently-playing` scope |
 
-A song's fields are changed one by one, so a browser that only tagged a song never undoes a rating it hadn't heard of. Of two ratings, the one with the newer `t` stays: a Siri rating isn't undone by an older rating a browser sends late.
+A song's fields are changed one by one, so a browser that only tagged a song never undoes a rating it hadn't heard of. Otherwise the last change to arrive wins. `t` (when a song was rated) is kept for the app to show but never compared: each device's clock is its own.
 
 Each user's ratings are one file, `DATA_DIR/<Spotify user ID>.json`. It's written beside the old one, flushed to the card, then renamed over it, so a power cut leaves the old file or the new one. If the file can't be read as JSON, the server answers 500 rather than save over it. Cleared songs stay in the file as `null`, so browsers that haven't synced yet hear of the clear.
 
@@ -57,7 +57,7 @@ Each user's ratings are one file, `DATA_DIR/<Spotify user ID>.json`. It's writte
 
    and run `cloudflared tunnel route dns <tunnel name> cullture.joshgt.dev`.
 
-**Back up `/var/lib/cullture`.** It's an SD card. Exporting ratings from the app now and then is a backup too.
+**Back up `/var/lib/private/cullture`** (`DynamicUser` keeps the data there; `/var/lib/cullture` is only a link to it, which some backup tools copy as a link). It's an SD card. Exporting ratings from the app now and then is a backup too.
 
 ## The app's side
 

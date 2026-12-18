@@ -49,12 +49,15 @@ let saveTimer: number | undefined;
 export function saveRatings(): void {
     edited();
     clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => LS.set(KEY.ratings, S.ratings, storageError), 250);
+    saveTimer = window.setTimeout(flushRatings, 250);
 }
 export function flushRatings(): void {
     clearTimeout(saveTimer);
+    saveTimer = undefined;
     LS.set(KEY.ratings, S.ratings, storageError);
 }
+/** A change made here that saveRatings hasn't written yet. */
+export const savePending = (): boolean => saveTimer !== undefined;
 /** Saved ratings, without the play history older versions kept (`p`), which the app no longer uses. */
 function loadRatings(): Ratings {
     const all = LS.get<Ratings>(KEY.ratings, {});

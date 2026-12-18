@@ -9,7 +9,7 @@ import { app, apply, clean, listen } from '../server/server';
 const A = 'a'.repeat(22);
 let dir: string;
 let handle: ReturnType<typeof app>;
-const call = (path: string, body: unknown, auth = 'Bearer tok') => handle('POST', path, auth, JSON.stringify(body));
+const call = (path: string, body: unknown, auth = 'Bearer tok') => handle('POST', path, auth, async () => JSON.stringify(body));
 const songs = async (since = 0) => ((await call('/sync', { since })).body as { songs: Record<string, unknown> }).songs;
 
 function spotify(playing: unknown = null, me = 'me') {
@@ -32,10 +32,10 @@ describe('clean and apply', () => {
         expect(clean({ r: 6 })).toBeUndefined();
         expect(clean(null)).toBeUndefined();
     });
-    it('changes only what the patch names, and keeps the newer of two ratings', () => {
+    it('changes only what the patch names; the last change wins, whatever its time', () => {
         expect(apply({ r: 5, t: 9 }, { hid: true })).toEqual({ r: 5, t: 9, hid: true });
-        expect(apply({ r: 5, t: 9 }, { r: 3, t: 1 })).toEqual({ r: 5, t: 9 });
-        expect(apply({ r: 5, t: 1 }, { r: 3, t: 9 })).toEqual({ r: 3, t: 9 });
+        expect(apply({ r: 5, t: 9 }, { r: 3, t: 1 })).toEqual({ r: 3, t: 1 });
+        expect(apply({ r: 5, t: 9 }, { r: 3 })).toEqual({ r: 3 });
         expect(apply({ r: 5, t: 9, hid: true }, { r: null })).toEqual({ hid: true });
         expect(apply({ hid: true }, { hid: false })).toBeNull();
     });
@@ -50,6 +50,13 @@ describe('server', () => {
         expect(await songs(99)).toEqual({ [A]: null }); // a revision it never reached: everything
     });
 
+    it('saves nothing, and keeps the revision, for a change that changes nothing', async () => {
+        await call('/sync', { since: 0, songs: { [A]: { r: 4 } } });
+        expect(await call('/sync', { since: 1, songs: { [A]: { r: 4 }, ['z'.repeat(22)]: { hid: false } } }))
+            .toEqual({ status: 200, body: { rev: 1, songs: { [A]: { r: 4 }, ['z'.repeat(22)]: null } } });
+        expect(await songs()).toEqual({ [A]: { r: 4 } });
+    });
+
     it('checks the token with Spotify once, not on every request', async () => {
         await call('/sync', { since: 0 });
         await call('/sync', { since: 0 });
@@ -59,11 +66,15 @@ describe('server', () => {
     it('refuses accounts not on the list, bad sign-ins and bad songs', async () => {
         expect((await call('/sync', { since: 0 }, '')).status).toBe(401);
         spotify(null, 'stranger');
-        expect((await call('/sync', { since: 0 }, 'Bearer x')).status).toBe(403);
+        const read = vi.fn(async () => '{}');
+        expect((await handle('POST', '/sync', 'Bearer x', read)).status).toBe(403);
+        expect((await handle('POST', '/sync', 'Bearer x', read)).status).toBe(403);
+        expect(read).not.toHaveBeenCalled(); // turned away before the body is read
+        expect(fetch).toHaveBeenCalledTimes(2); // and not remembered
         spotify();
         expect((await call('/sync', { since: 0, songs: { nope: { r: 1 } } })).status).toBe(400);
         expect((await call('/sync', { since: -1 })).status).toBe(400);
-        expect((await handle('POST', '/sync', 'Bearer tok', '{')).status).toBe(400);
+        expect((await handle('POST', '/sync', 'Bearer tok', async () => '{')).status).toBe(400);
         expect((await call('/other', {})).status).toBe(404);
         vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
         expect((await call('/sync', { since: 0 }, 'Bearer revoked')).status).toBe(401);
