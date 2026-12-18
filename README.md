@@ -1,6 +1,6 @@
 # Cullture: app structure and design
 
-Cullture is a browser-only app for rating every song in a Spotify playlist or your Liked Songs from 1 to 5 stars, then removing the ones you don't want. It has no server: the browser talks to Spotify directly and stores everything else locally.
+Cullture is a browser-only app for rating every song in a Spotify playlist or your Liked Songs from 1 to 5 stars, then removing the ones you don't want. The app itself has no server: the browser talks to Spotify directly and stores everything else locally, and syncs ratings through a small ratings server of its own (see [server.md](docs/server.md)).
 
 The stack is plain TypeScript and CSS, with no UI framework, bundled by Vite. The compiled app is three static files (HTML, one JS bundle, one CSS file) of about 54 kB in total.
 

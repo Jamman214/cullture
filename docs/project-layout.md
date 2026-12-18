@@ -27,7 +27,7 @@ Each module owns one concern. Spotify network code sits in three files, and only
 | `src/cull.ts` | Cull dialog, confirm dialog, keepers playlist, ratings export and import | `openCull`, `removeTracks`, `exportRatings` |
 | `src/sync.ts` | Rating sync through the ratings server: what changed here, merging on a first sync | `sync`, `syncSoon`, `merge` |
 | `src/siri.ts` | Setting up the Siri shortcut: its sign-in and settings | `setupSiri`, `showShortcutSettings` |
-| `server/server.ts` | The ratings server, run on a Raspberry Pi: sign-in check, storing ratings, rating the playing song for Siri | `app`, `clean` |
+| `server/server.ts` | The ratings server, run on a Raspberry Pi: sign-in check, storing ratings, rating the playing song for Siri | `app`, `apply`, `listen` |
 | `src/mock/data.ts` | The test library for test mode: songs, playlists, covers | `buildLibrary` |
 | `src/mock/server.ts` | Simulated Spotify Web API and playback for test mode | `mockFetch` |
 | `src/env.d.ts` | Declares the build-time `__MOCK__` flag | — |

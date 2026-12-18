@@ -9,7 +9,7 @@ import { KEY, RATINGS_URL } from './config';
 import { renderList } from './list';
 import { renderDeck } from './player';
 import { S, flushRatings } from './state';
-import { TAGS } from './tags';
+import { TAGS, type TagKey } from './tags';
 import { toast } from './toast';
 import type { RatingEntry, Ratings } from './types';
 import { LS } from './util';
@@ -17,14 +17,27 @@ import { LS } from './util';
 /** No `rev`: never synced (or a base left by the old playlist sync), so the next sync is a first sync. */
 interface Base { rev?: number; songs: Ratings }
 type Changes = Record<string, RatingEntry | null>;
+/** What changed about one song, and nothing else (see Patch in server/server.ts). */
+type Patch = { r?: number | null; t?: number } & Partial<Record<TagKey, boolean>>;
 interface Reply { rev: number; songs: Changes }
+/** The only song IDs the server takes: an imported file may hold others, which stay here unsynced. */
+const SONG_ID = /^[A-Za-z0-9]{22}$/;
 
 export class ServerError extends Error {
     constructor(message: string, readonly status: number) { super(message); }
 }
 
-export const same = (a?: RatingEntry, b?: RatingEntry): boolean =>
-    (a?.r ?? 0) === (b?.r ?? 0) && (a?.t ?? 0) === (b?.t ?? 0) && TAGS.every(t => !!a?.[t.key] === !!b?.[t.key]);
+/** A rating and when it was made; clearing a rating can leave `t` behind, which means nothing. */
+const sameRating = (a?: RatingEntry, b?: RatingEntry) => (a?.r ?? 0) === (b?.r ?? 0) && (a?.r ? a.t ?? 0 : 0) === (b?.r ? b.t ?? 0 : 0);
+export const same = (a?: RatingEntry, b?: RatingEntry): boolean => sameRating(a, b) && TAGS.every(t => !!a?.[t.key] === !!b?.[t.key]);
+
+/** What changed from `from` to `to`, or undefined if nothing did. */
+export function diff(from: RatingEntry | undefined, to: RatingEntry | undefined): Patch | undefined {
+    const p: Patch = {};
+    if (!sameRating(from, to)) Object.assign(p, to?.r ? { r: to.r, t: to.t } : { r: null });
+    for (const { key } of TAGS) if (!!from?.[key] !== !!to?.[key]) p[key] = !!to?.[key];
+    return Object.keys(p).length ? p : undefined;
+}
 
 /** Two copies of a song, for a first sync: the newer rating, and the tags of both. */
 export function merge(a: RatingEntry = {}, b: RatingEntry = {}): RatingEntry {
@@ -34,14 +47,17 @@ export function merge(a: RatingEntry = {}, b: RatingEntry = {}): RatingEntry {
     return out;
 }
 
-async function post(body: { since: number; songs: Changes }): Promise<Reply> {
+async function post(body: { since: number; songs: Record<string, Patch> }, fresh = false): Promise<Reply> {
     const r = await fetch(RATINGS_URL + '/sync', {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + await getToken(), 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Bearer ' + await getToken(fresh), 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
     });
+    // Spotify turned the token down before it expired here: once more with a new one.
+    if (r.status === 401 && !fresh) return post(body, true);
     const j = (await r.json().catch(() => ({}))) as Partial<Reply> & { error?: string };
     if (!r.ok) throw new ServerError(j.error || `The ratings server returned ${r.status}`, r.status);
+    if (typeof j.rev !== 'number' || !j.songs || typeof j.songs !== 'object') throw new ServerError('The ratings server sent an answer Cullture doesn\'t understand', r.status);
     return j as Reply;
 }
 
@@ -49,6 +65,8 @@ async function post(body: { since: number; songs: Changes }): Promise<Reply> {
 const put = (to: Ratings, id: string, e: RatingEntry | null | undefined) => { if (e) to[id] = { ...e }; else delete to[id]; };
 
 async function run(): Promise<SyncResult> {
+    // Saved first: another tab reading the base this sync writes must also see the edits it was made from.
+    flushRatings();
     let base = LS.get<Base>(KEY.syncBase, { songs: {} });
     let pulled = 0;
     if (base.rev === undefined) {
@@ -60,21 +78,31 @@ async function run(): Promise<SyncResult> {
             const m = merge(base.songs[id], S.ratings[id]);
             if (!same(m, S.ratings[id])) { put(S.ratings, id, m); pulled++; }
         }
+        // Saved now, not after the next request: another tab saving meanwhile would reload this tab's
+        // ratings without them, and the next sync would send them as cleared.
+        flushRatings();
     }
 
-    const changes: Changes = {};
+    const patches: Record<string, Patch> = {};
+    /** This tab's copy of each song it sent, as it was when sent. */
+    const sent: Ratings = {};
     for (const id of new Set([...Object.keys(S.ratings), ...Object.keys(base.songs)])) {
-        if (!same(S.ratings[id], base.songs[id])) changes[id] = S.ratings[id] ? { ...S.ratings[id] } : null;
+        const p = SONG_ID.test(id) ? diff(base.songs[id], S.ratings[id]) : undefined;
+        if (p) { patches[id] = p; put(sent, id, S.ratings[id]); }
     }
-    const res = await post({ since: base.rev ?? 0, songs: changes });
+    const res = await post({ since: base.rev ?? 0, songs: patches });
     for (const [id, e] of Object.entries(res.songs)) {
         // Changed here while the request was out: kept, and sent at the next sync.
-        if (same(S.ratings[id], base.songs[id])) { put(S.ratings, id, e); pulled++; }
+        const was = id in patches ? sent[id] : base.songs[id];
+        if (same(S.ratings[id], was)) {
+            if (!same(S.ratings[id], e ?? undefined)) pulled++;
+            put(S.ratings, id, e);
+        }
         put(base.songs, id, e);
     }
-    for (const [id, e] of Object.entries(changes)) put(base.songs, id, e);
     base.rev = res.rev;
-    if (pulled) { flushRatings(); if (S.source) { renderList(); renderDeck(); } }
+    flushRatings();
+    if (pulled && S.source) { renderList(); renderDeck(); }
     LS.set(KEY.syncBase, base);
     return { pulled };
 }

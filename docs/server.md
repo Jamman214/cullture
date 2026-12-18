@@ -4,14 +4,16 @@
 
 ## API
 
-Every request is a `POST` with a JSON body and the header `Authorization: Bearer <Spotify access token>`. The server asks Spotify's `/me` who the token belongs to (once per token per hour) and turns away accounts not listed in `CULLTURE_USERS` with 403. Errors come back as `{ "error": "…" }`.
+Every request is a `POST` with a JSON body (at most 1 MiB) and the header `Authorization: Bearer <Spotify access token>`. A request without one is turned away before its body is read. The server asks Spotify's `/me` who the token belongs to (once per token per hour, so a revoked token keeps working for up to an hour) and turns away accounts not listed in `CULLTURE_USERS` with 403. Only then is the body read as JSON. Errors come back as `{ "error": "…" }`.
 
 | Endpoint | Body | Answer |
 | --- | --- | --- |
-| `/sync` | `{ since, songs }`: the revision read up to (0 for everything), and songs changed here by Spotify track ID: `{ r, t, inst, hid }`, or `null` to clear | `{ rev, songs }`: every song others changed since `since` (`null` for cleared), and the revision now |
-| `/playing` | `{ r }`: 1 to 5 | `{ id, r }`. Rates the song playing on the account now, keeping its tags. 404 if nothing is playing. The token needs the `user-read-currently-playing` scope |
+| `/sync` | `{ since, songs }`: the revision read up to (0 for everything), and what changed about each song here, by Spotify track ID. Only the fields that changed: `r` and `t` for a new rating, `r: null` to clear it, `inst` / `hid` true or false | `{ rev, songs }`: every song changed since `since` as it now stands, `{ r, t, inst, hid }` or `null` once nothing is left, the songs just sent included, and the revision now |
+| `/playing` | `{ r }`: 1 to 5, as a number or text | `{ id, r }`. Rates the song playing on the account now, keeping its tags. 404 if nothing is playing. The token needs the `user-read-currently-playing` scope |
 
-Each user's ratings are one file, `DATA_DIR/<Spotify user ID>.json`. It's written beside the old one and renamed over it, so a power cut can't leave half a file. If the file can't be read as JSON, the server answers 500 rather than save over it. Cleared songs stay in the file as `null`, so browsers that haven't synced yet hear of the clear.
+A song's fields are changed one by one, so a browser that only tagged a song never undoes a rating it hadn't heard of. Of two ratings, the one with the newer `t` stays: a Siri rating isn't undone by an older rating a browser sends late.
+
+Each user's ratings are one file, `DATA_DIR/<Spotify user ID>.json`. It's written beside the old one, flushed to the card, then renamed over it, so a power cut leaves the old file or the new one. If the file can't be read as JSON, the server answers 500 rather than save over it. Cleared songs stay in the file as `null`, so browsers that haven't synced yet hear of the clear.
 
 ## Settings
 
@@ -23,14 +25,13 @@ Each user's ratings are one file, `DATA_DIR/<Spotify user ID>.json`. It's writte
 
 ## On the Raspberry Pi
 
-1. Install Node 22.18 or newer (it runs TypeScript directly), for example from nodejs.org's arm64 build. Check with `node --version`.
+1. Install Node 22.18 or newer (it runs TypeScript directly). The simplest is NodeSource's apt package, which puts it at `/usr/bin/node`; nodejs.org's arm64 build needs the 64-bit Raspberry Pi OS and goes wherever you unpack it. Check with `node --version`, and use the path `which node` prints in `ExecStart` below.
 2. Copy `server/server.ts` to `/opt/cullture/server.ts`.
 3. Create `/etc/systemd/system/cullture.service`:
 
    ```ini
    [Unit]
    Description=Cullture ratings server
-   After=network-online.target
 
    [Service]
    ExecStart=/usr/bin/node /opt/cullture/server.ts
@@ -50,7 +51,7 @@ Each user's ratings are one file, `DATA_DIR/<Spotify user ID>.json`. It's writte
    ```yaml
    ingress:
      - hostname: cullture.joshgt.dev
-       service: http://localhost:8787
+       service: http://127.0.0.1:8787
      - service: http_status:404
    ```
 
